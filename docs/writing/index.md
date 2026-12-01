@@ -44,7 +44,7 @@ The H1 in the book's `index.md` names the book. Keep your paths in English and w
 
 Link to other chapters with relative Markdown paths and an optional heading anchor. For example, `[Drawings](./media.md#mermaid-diagrams)` opens [the Mermaid section](./media.md#mermaid-diagrams). You can also copy a chapter or section URL directly from the reader.
 
-Set the cover in the book's `index.md` front matter. Available covers are `red`, `green`, `blue`, `plum`, `amber`, `teal`, `black`, `ivory`, `walnut`, and `slate`. Books without a cover setting use a color based on their folder path.
+Set the cover in the book's `index.md` front matter. Named covers are `red`, `green`, `blue`, `navy`, `plum`, `amber`, `teal`, `black`, `ivory`, `walnut`, and `slate`. In `theme: handbook`, you can also specify a hex color such as `"#1e3a5f"` or use a structured `cover` object for badges and full-bleed artwork. Books without a cover setting derive a finish from their folder path.
 
 ```markdown
 ---
@@ -52,6 +52,26 @@ cover: teal
 ---
 # Release Notes
 ```
+
+With `cover` as an object:
+
+```yaml
+---
+cover:
+  color: "#1e3a5f"
+  code: ADR-01
+  image: ./assets/cover-art.webp
+  fit: full # full | panel | inset
+  overlay: false
+---
+# Architecture Decisions
+```
+
+- `color`: Named color or `#RGB`/`#RRGGBB` hex color used for the cloth spine strip and open reader binding.
+- `code`: Short monospace label shown above the cover title in `handbook` mode.
+- `image`: Cover image relative to `index.md` (`cover.image` takes precedence over `coverImage`).
+- `fit`: `full` fills the front cover board edge-to-edge, `panel` frames the artwork under a typographic header, and `inset` places it below an accented rule.
+- `overlay`: Set to `false` to let bespoke `full` cover artwork supply its own lettering without rendering overlapping DOM text.
 
 ## Categories and publication dates
 

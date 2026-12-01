@@ -8,6 +8,7 @@ const paper = document.querySelector<HTMLElement>("[data-initial-book]");
 const shelf = document.querySelector<HTMLElement>("[data-initial-shelf]");
 export const initialSmallScreenArt =
   !location.hash.startsWith("#/") &&
+  typeof matchMedia === "function" &&
   matchMedia("(max-width: 699px)").matches &&
   (paper || shelf)
     ? paper

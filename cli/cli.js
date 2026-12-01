@@ -3,7 +3,6 @@
 import { createReadStream, watch } from "node:fs";
 import {
   copyFile,
-  cp,
   lstat,
   mkdir,
   mkdtemp,
@@ -27,10 +26,12 @@ import {
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 import { contentType, lookup } from "mime-types";
+import { copyTemplateForTheme } from "./background-assets.js";
 import { readLibrary, readSettings } from "./content.js";
 import { readLibraryHall, writeHallPages } from "./hall.js";
 import { readHeadFile } from "./head-file.js";
 import { previewHead, writeStaticPages } from "./static-pages.js";
+import { appearanceStyleTag, themeHtmlAttributes } from "./theme.js";
 
 const template = fileURLToPath(new URL("../dist/site/", import.meta.url));
 const marker = ".grimoire3d-output.json";
@@ -88,7 +89,7 @@ function serializedLibrary(library) {
 }
 
 async function populateLibrary(destination, library, headMarkup) {
-  await cp(template, destination, { recursive: true });
+  await copyTemplateForTheme(template, destination, library.manifest.theme);
   await rm(join(destination, "hall.html"), { force: true });
   for (const [name, content] of serializedLibrary(library)) {
     const path = join(destination, name);
@@ -140,8 +141,13 @@ async function writeStaticSite(cwd, outDir, library, headMarkup) {
 
 async function writeStaticHall(cwd, outDir, hall, headMarkup) {
   return replaceOutput(cwd, outDir, hall.manifest.locale, async (staging) => {
-    await cp(template, staging, { recursive: true });
+    await copyTemplateForTheme(template, staging, hall.manifest.theme);
     await rm(join(staging, "hall.html"), { force: true });
+    for (const [name, source] of hall.assets ?? []) {
+      const path = join(staging, "content", name);
+      await mkdir(dirname(path), { recursive: true });
+      await copyFile(source, path);
+    }
     await writeHallPages(template, staging, hall.manifest, headMarkup);
     for (const [id, child] of hall.children) {
       await populateLibrary(join(staging, id), child, headMarkup);
@@ -262,6 +268,7 @@ function serve(cwd, port, initial, docsDir) {
       const mediaType = contentType(lookup(path) || "application/octet-stream");
       if (name === "index.html") {
         const html = await readFile(path, "utf8");
+        const appearance = appearanceStyleTag(current.manifest, "./");
         response.writeHead(200, {
           "Content-Type": mediaType,
           "Cache-Control": "no-store",
@@ -270,9 +277,12 @@ function serve(cwd, port, initial, docsDir) {
           html
             .replace(
               '<html lang="en">',
-              `<html lang="${current.manifest.locale}">`
+              `<html ${themeHtmlAttributes(current.manifest)}>`
             )
-            .replace("</head>", () => `${previewHead(current.manifest)}</head>`)
+            .replace(
+              "</head>",
+              () => `${previewHead(current.manifest)}${appearance}</head>`
+            )
         );
         return;
       }
@@ -338,6 +348,7 @@ function serve(cwd, port, initial, docsDir) {
 function hallSnapshot(hall) {
   return {
     manifest: hall.manifest,
+    assets: hall.assets ?? new Map(),
     children: new Map(
       [...hall.children].map(([id, child]) => [id, snapshot(child)])
     ),
@@ -378,16 +389,21 @@ async function respondTemplateFile(
   const mediaType = contentType(lookup(path) || "application/octet-stream");
   if (name === "index.html" || name === "hall.html") {
     const html = await readFile(path, "utf8");
+    const appearance = appearanceStyleTag(current.manifest, "./");
     response.writeHead(200, {
       "Content-Type": mediaType,
       "Cache-Control": "no-store",
     });
     response.end(
       html
-        .replace('<html lang="en">', `<html lang="${current.manifest.locale}">`)
+        .replace(
+          '<html lang="en">',
+          `<html ${themeHtmlAttributes(current.manifest)}>`
+        )
         .replace(
           "</head>",
-          () => `${extraHead}${previewHead(current.manifest)}</head>`
+          () =>
+            `${extraHead}${previewHead(current.manifest)}${appearance}</head>`
         )
     );
     return;
@@ -532,7 +548,7 @@ function serveHall(cwd, port, initial) {
         request,
         response,
         name === "index.html" ? "hall.html" : name,
-        { manifest: current.manifest, assets: new Map() },
+        { manifest: current.manifest, assets: current.assets },
         '<meta name="grimoire-hall" content="true">\n'
       );
     } catch (error) {

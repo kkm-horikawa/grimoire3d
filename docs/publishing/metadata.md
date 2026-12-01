@@ -10,17 +10,36 @@ siteUrl: https://docs.example.com/
 author: Documentation Team
 socialImage: assets/share.avif
 locale: en
+theme: handbook
 magicMode: true
+background:
+  preset: studio-light
+ui:
+  tone: docs
 footer:
   label: Engineering Team
   url: https://example.com/engineering/
+  credit: false
 ```
 
 Both `serve` and `build` read `docs/` directly under the working directory by default. Set `docsDir` to use a different path, or pass `--docs-dir` to override it for one run. Relative paths are resolved from the working directory.
 
+## Theme, background, and UI tone
+
+Set `theme` to `handbook` to switch from the default `grimoire` dark leather style to a clean, quarter-bound technical specification layout with white paper, minimalist gallery shelves, and sans-serif typography. Built sites copy only the active theme's 3D book models and static assets.
+
+Customize the backdrop in `background`:
+
+- `preset`: `studio-light`, `slate-dark`, or `warm-desk`.
+- `surface`: `light` or `dark` to control foreground text and translucent toolbar scrim contrast.
+- `color`: Any valid CSS color overriding the preset background color.
+- `image`, `shelfImage`, `readerImage`: Background image URL or local file path relative to the project root (or `docs/`). Local image files are copied into `./content/_background/`.
+
+Set `ui.tone` to `docs` (default when `theme: handbook`) to label controls for technical documentation (`Documents`, `List`) rather than `classic` bookshelf wording (`Library`, `Index`).
+
 ## Library footer
 
-Set `footer.label` to show a publisher, team, or project name at the end of the bookshelf and index. Set `footer.url` to link that name to an absolute HTTP(S) address or a safe relative path such as `/` or `../`. Omit the URL for a plain label. The footer also links to the Grimoire3D repository.
+Set `footer.label` to show a publisher, team, or project name at the end of the bookshelf and index. Set `footer.url` to link that name to an absolute HTTP(S) address or a safe relative path such as `/` or `../`. Omit the URL for a plain label. The footer also links to the Grimoire3D repository unless `footer.credit: false` is set.
 
 To publish multiple separate bookshelves from one `grimoire.yml`, see [Multiple bookshelves (Library Hall)](./shelves.md).
 

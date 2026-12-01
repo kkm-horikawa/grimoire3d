@@ -172,7 +172,13 @@ export function readMarkdown(source) {
     firstHeading: headings.values().next().value?.title,
     metadata: {
       cover:
-        typeof metadata.cover === "string" ? metadata.cover.trim() : undefined,
+        typeof metadata.cover === "string"
+          ? metadata.cover.trim()
+          : metadata.cover &&
+              typeof metadata.cover === "object" &&
+              !Array.isArray(metadata.cover)
+            ? metadata.cover
+            : undefined,
       title:
         typeof metadata.title === "string" ? metadata.title.trim() : undefined,
       description:
