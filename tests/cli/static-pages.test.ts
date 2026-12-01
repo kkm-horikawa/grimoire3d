@@ -473,6 +473,14 @@ it("emits handbook theme HTML attributes, preloads, footer credit hiding, and co
       join(root, "template/assets/open-handbook-ccc.glb"),
       "glb-hb"
     );
+    await writeFile(
+      join(root, "template/assets/shelf-ledge-handbook-ggg.avif"),
+      "ledge-light"
+    );
+    await writeFile(
+      join(root, "template/assets/shelf-ledge-handbook-dark-hhh.avif"),
+      "ledge-dark"
+    );
     await writeFile(join(root, "template/assets/cover-red-ddd.avif"), "red");
     await writeFile(join(root, "template/assets/alcove-eee.avif"), "alcove");
     await writeFile(join(root, "template/assets/open-fff.glb"), "glb-gr");
@@ -533,6 +541,18 @@ it("emits handbook theme HTML attributes, preloads, footer credit hiding, and co
       readFile(join(root, "site-hb/assets/open-handbook-ccc.glb"), "utf8")
     ).resolves.toBe("glb-hb");
     await expect(
+      readFile(
+        join(root, "site-hb/assets/shelf-ledge-handbook-ggg.avif"),
+        "utf8"
+      )
+    ).resolves.toBe("ledge-light");
+    await expect(
+      readFile(
+        join(root, "site-hb/assets/shelf-ledge-handbook-dark-hhh.avif"),
+        "utf8"
+      )
+    ).resolves.toBe("ledge-dark");
+    await expect(
       readFile(join(root, "site-hb/assets/open-fff.glb"), "utf8")
     ).rejects.toThrow();
 
@@ -549,6 +569,18 @@ it("emits handbook theme HTML attributes, preloads, footer credit hiding, and co
     ).resolves.toBe("glb-gr");
     await expect(
       readFile(join(root, "site-gr/assets/open-handbook-ccc.glb"), "utf8")
+    ).rejects.toThrow();
+    await expect(
+      readFile(
+        join(root, "site-gr/assets/shelf-ledge-handbook-ggg.avif"),
+        "utf8"
+      )
+    ).rejects.toThrow();
+    await expect(
+      readFile(
+        join(root, "site-gr/assets/shelf-ledge-handbook-dark-hhh.avif"),
+        "utf8"
+      )
     ).rejects.toThrow();
   } finally {
     await rm(root, { recursive: true, force: true });

@@ -35,7 +35,7 @@ const handbookPlate = {
   src: new URL("./art/cover-handbook-plate.avif", import.meta.url).href,
   compact: new URL("./art/cover-handbook-plate-mobile.avif", import.meta.url)
     .href,
-  opaqueBounds: [38, 29, 497, 704] as const,
+  opaqueBounds: [28, 15, 548, 722] as const,
 };
 const handbookSpine = new URL("./art/hall-spine-handbook.webp", import.meta.url)
   .href;

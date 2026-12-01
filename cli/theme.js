@@ -159,7 +159,7 @@ export function themeHtmlAttributes(manifest) {
 }
 
 const HANDBOOK_ONLY_ASSET =
-  /^(?:open-handbook-|resting-handbook-|cover-handbook-plate(?:-mobile)?-|hall-spine-handbook-).+\.(?:glb|avif|webp)$/;
+  /^(?:open-handbook-|resting-handbook-|cover-handbook-plate(?:-mobile)?-|hall-spine-handbook-|shelf-ledge-handbook(?:-dark)?-).+\.(?:glb|avif|webp)$/;
 const GRIMOIRE_ONLY_ASSET =
   /^(?:open-(?!handbook-)|resting-(?!handbook-)|cover-(?!handbook-)|hall-spine-(?!handbook-)|alcove-|catalog-|mobile-cabinet(?:-sm)?-|mobile-paper(?:-sm)?-|search-stage(?:-mobile)?-|shelf-plate-|shelf-screw-|hall-alcove(?:-mobile(?:-sm)?)?-).+\.(?:glb|avif|webp)$/;
 

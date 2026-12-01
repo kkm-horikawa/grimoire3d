@@ -41,8 +41,7 @@ html[data-theme="handbook"] {
   --hb-link: #1d4ed8;
   --hb-code-bg: #f1f5f9;
   --hb-code-border: #e2e8f0;
-  --hb-shelf-bar: linear-gradient(180deg, #ffffff 0%, #e4e8ee 65%, #cfd6df 100%);
-  --hb-shelf-shadow: rgba(15, 23, 42, 0.16);
+  --hb-ledge-art: url("./art/shelf-ledge-handbook.avif");
   --hb-scrim: linear-gradient(180deg, rgba(244, 245, 247, 0.42), rgba(244, 245, 247, 0.24));
   color-scheme: light;
   background: var(--site-bg-color, var(--hb-bg));
@@ -63,8 +62,7 @@ html[data-theme="handbook"][data-surface="dark"] {
   --hb-pill-border: rgba(226, 232, 240, 0.2);
   --hb-pill-hover: rgba(30, 41, 59, 0.92);
   --hb-accent: #60a5fa;
-  --hb-shelf-bar: linear-gradient(180deg, #334155 0%, #1e293b 70%, #0f172a 100%);
-  --hb-shelf-shadow: rgba(2, 6, 23, 0.56);
+  --hb-ledge-art: url("./art/shelf-ledge-handbook-dark.avif");
   --hb-scrim: linear-gradient(180deg, rgba(15, 23, 42, 0.52), rgba(15, 23, 42, 0.34));
   color-scheme: dark;
 }
@@ -89,6 +87,7 @@ html[data-theme="handbook"] .library {
   background-repeat: no-repeat;
   display: flex;
   flex-direction: column;
+  overflow-x: clip;
 }
 
 html[data-theme="handbook"] .reader,
@@ -125,7 +124,7 @@ html[data-theme="handbook"] .library-heading-sticky {
 }
 
 html[data-theme="handbook"] .shelf-search,
-html[data-theme="handbook"] .catalog-option,
+html[data-theme="handbook"] .catalog-option select,
 html[data-theme="handbook"] .text-search-button,
 html[data-theme="handbook"] .reader-search-button,
 html[data-theme="handbook"] .reader-search button,
@@ -141,8 +140,25 @@ html[data-theme="handbook"] .turn-button {
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
 }
 
+html[data-theme="handbook"] .catalog-option {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+html[data-theme="handbook"] .catalog-option select {
+  font-size: 14px;
+  font-weight: 500;
+  color-scheme: inherit;
+}
+
+html[data-theme="handbook"] .catalog-option svg {
+  color: var(--hb-muted);
+}
+
 html[data-theme="handbook"] .shelf-search,
-html[data-theme="handbook"] .catalog-option,
+html[data-theme="handbook"] .catalog-option select,
 html[data-theme="handbook"] .segment,
 html[data-theme="handbook"] .text-search-button,
 html[data-theme="handbook"] .reader-search-button,
@@ -190,63 +206,264 @@ html[data-theme="handbook"] .reader-search button:hover {
   border-color: var(--hb-muted);
 }
 
-/* Minimalist Architectural Gallery Shelf */
-html[data-theme="handbook"] .shelf,
-html[data-theme="handbook"] .shelf.shelf-searching {
-  --shelf-column-gap: clamp(20px, 3.2vw, 44px);
+/* Architectural 3D Gallery Picture-Ledge Shelf */
+html[data-theme="handbook"] body main.library .shelf,
+html[data-theme="handbook"] body main.library .shelf.shelf-searching {
+  --shelf-column-gap: clamp(22px, 3.6vw, 56px);
+  --shelf-book-max: 245px;
+  --hb-ledge-height: 112px;
+  --hb-ledge-solid-overhang: 44px;
+  --hb-ledge-cap: calc(var(--hb-ledge-height) * 220 / 260);
+  --hb-ledge-overhang: calc(
+    var(--hb-ledge-height) * 75.8 / 260 + var(--hb-ledge-solid-overhang)
+  );
   background: transparent;
   border: 0;
   border-radius: 0;
   box-shadow: none;
-  padding: clamp(20px, 3vw, 44px) clamp(12px, 3vw, 48px) 32px;
+  margin-top: clamp(12px, 2vw, 28px);
+  padding: clamp(18px, 2.8vw, 36px) clamp(24px, 4vw, 64px) 84px;
   min-height: 0;
   flex: 1 0 auto;
   width: 100%;
+  max-width: 1510px;
   box-sizing: border-box;
+  overflow: visible;
 }
 
 html[data-theme="handbook"] .shelf-art,
 html[data-theme="handbook"] .shelf-art::before,
-html[data-theme="handbook"] .shelf-plate,
-html[data-theme="handbook"] .shelf-screw {
+html[data-theme="handbook"] .shelf-plate::before,
+html[data-theme="handbook"] .shelf-plate::after,
+html[data-theme="handbook"] .shelf-label-rail::before,
+html[data-theme="handbook"] .shelf-label-rail::after,
+html[data-theme="handbook"] .shelf-categorized::before {
   display: none;
+  content: none;
 }
 
-html[data-theme="handbook"] .shelf-grid {
-  column-gap: clamp(20px, 3.2vw, 44px);
-  row-gap: clamp(32px, 4.5vw, 56px);
-  padding-block: 12px 24px;
+html[data-theme="handbook"] body main.library .shelf-grid {
+  position: relative;
+  isolation: isolate;
+  column-gap: var(--shelf-column-gap);
+  row-gap: clamp(72px, 6vw, 96px);
+  padding-block: 0;
 }
 
-html[data-theme="handbook"] .shelf-cell::before {
+html[data-theme="handbook"] body main.library .shelf-cell {
+  content-visibility: visible;
+  contain: none;
+  contain-intrinsic-size: auto;
+  overflow: visible;
+  overflow-clip-margin: 0;
+  z-index: auto;
+}
+
+html[data-theme="handbook"] .shelf-cell::before,
+html[data-theme="handbook"] body main.library .shelf .shelf-grid > .shelf-cell::after,
+html[data-theme="handbook"] body main.library .shelf .shelf-grid::after {
   display: none;
+  content: none;
 }
 
-html[data-theme="handbook"] .shelf-cell::after,
-html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(99)))::after {
-  inset: auto calc(var(--shelf-column-gap) / -2 - 4px) -10px;
-  height: 11px;
-  border-radius: 3px;
-  background: var(--hb-shelf-bar);
-  border-top: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow:
-    0 10px 18px -4px var(--hb-shelf-shadow),
-    0 2px 4px rgba(15, 23, 42, 0.1);
+html[data-theme="handbook"] body main.library .shelf:not(.shelf-searching) > .shelf-grid::after,
+html[data-theme="handbook"] body main.library .shelf:not(.shelf-searching) > .shelf-grid > .shelf-cell::after {
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 var(--hb-ledge-cap);
+  border-image-source: var(--hb-ledge-art);
+  border-image-slice: 0 220 0 220 fill;
+  border-image-width: 0 var(--hb-ledge-cap);
+  border-image-repeat: stretch;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: none;
 }
 
-html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(99))) > .shelf-cell::after {
-  background: var(--hb-shelf-bar);
-  height: 11px;
-  border-radius: 3px;
-  border-top: 1px solid rgba(255, 255, 255, 0.78);
-  box-shadow:
-    0 10px 18px -4px var(--hb-shelf-shadow),
-    0 2px 4px rgba(15, 23, 42, 0.1);
+/* Multi-row uncategorized & categorized architectural ledges aligned 0px flush with book bottoms (95% = 722/760) */
+@media (max-width: 310px) {
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-searching) {
+    --shelf-columns: 1;
+    --hb-ledge-height: 82px;
+    --hb-ledge-solid-overhang: 8px;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid > .shelf-cell::after,
+  html[data-theme="handbook"] body main.library .shelf.shelf-categorized > .category-shelf.shelf-grid > .shelf-cell::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    width: calc(100% + var(--hb-ledge-overhang) * 2);
+    height: var(--hb-ledge-height);
+  }
 }
 
-html[data-theme="handbook"][data-surface="dark"] .shelf-cell::after,
-html[data-theme="handbook"][data-surface="dark"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(99)))::after {
-  border-top-color: rgba(255, 255, 255, 0.14);
+@media (min-width: 311px) and (max-width: 699px) {
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-searching) {
+    --shelf-columns: 2;
+    --shelf-column-gap: 18px;
+    --hb-ledge-height: 82px;
+    --hb-ledge-solid-overhang: 10px;
+    padding: 16px 18px 66px;
+  }
+  html[data-theme="handbook"] body main.library .shelf-grid {
+    row-gap: 66px;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid > .shelf-cell:nth-child(2n + 1)::after,
+  html[data-theme="handbook"] body main.library .shelf.shelf-categorized > .category-shelf.shelf-grid > .shelf-cell:nth-child(2n + 2)::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    width: calc(200% + var(--shelf-column-gap) + var(--hb-ledge-overhang) * 2);
+    height: var(--hb-ledge-height);
+  }
+}
+
+@media (min-width: 700px) and (max-width: 1023px) {
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-searching) {
+    --shelf-columns: 3;
+    --hb-ledge-height: 98px;
+    --hb-ledge-solid-overhang: 32px;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid > .shelf-cell:nth-child(3n + 1)::after,
+  html[data-theme="handbook"] body main.library .shelf.shelf-categorized > .category-shelf.shelf-grid > .shelf-cell:nth-child(3n + 2)::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    width: calc(300% + 2 * var(--shelf-column-gap) + var(--hb-ledge-overhang) * 2);
+    height: var(--hb-ledge-height);
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(3))) {
+    display: flex;
+    justify-content: center;
+    gap: var(--shelf-column-gap);
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(3))) > .shelf-cell {
+    flex: 0 0 auto;
+    width: clamp(160px, 24vw, var(--shelf-book-max));
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(3))) > .shelf-cell::after {
+    display: none;
+    content: none;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(3)))::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    right: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    height: var(--hb-ledge-height);
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 1024px) and (max-width: 1399px) {
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-searching) {
+    --shelf-columns: 4;
+    --hb-ledge-height: 108px;
+    --hb-ledge-solid-overhang: 40px;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid > .shelf-cell:nth-child(4n + 1)::after,
+  html[data-theme="handbook"] body main.library .shelf.shelf-categorized > .category-shelf.shelf-grid > .shelf-cell:nth-child(4n + 2)::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    width: calc(400% + 3 * var(--shelf-column-gap) + var(--hb-ledge-overhang) * 2);
+    height: var(--hb-ledge-height);
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(4))) {
+    display: flex;
+    justify-content: center;
+    gap: var(--shelf-column-gap);
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(4))) > .shelf-cell {
+    flex: 0 0 auto;
+    width: clamp(175px, 17.5vw, var(--shelf-book-max));
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(4))) > .shelf-cell::after {
+    display: none;
+    content: none;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(4)))::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    right: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    height: var(--hb-ledge-height);
+    background: transparent;
+    box-shadow: none;
+  }
+}
+
+@media (min-width: 1400px) {
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-searching) {
+    --shelf-columns: 5;
+    --hb-ledge-height: 114px;
+    --hb-ledge-solid-overhang: 46px;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid > .shelf-cell:nth-child(5n + 1)::after,
+  html[data-theme="handbook"] body main.library .shelf.shelf-categorized > .category-shelf.shelf-grid > .shelf-cell:nth-child(5n + 2)::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    width: calc(500% + 4 * var(--shelf-column-gap) + var(--hb-ledge-overhang) * 2);
+    height: var(--hb-ledge-height);
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(5))) {
+    display: flex;
+    justify-content: center;
+    gap: var(--shelf-column-gap);
+    width: fit-content;
+    max-width: 100%;
+    margin-inline: auto;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(5))) > .shelf-cell {
+    flex: 0 0 auto;
+    width: clamp(190px, 15.5vw, var(--shelf-book-max));
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(5))) > .shelf-cell::after {
+    display: none;
+    content: none;
+  }
+  html[data-theme="handbook"] body main.library .shelf:not(.shelf-categorized):not(.shelf-searching) > .shelf-grid:not(:has(.shelf-cell:nth-child(5)))::after {
+    content: "";
+    display: block;
+    position: absolute;
+    z-index: -1;
+    left: calc(var(--hb-ledge-overhang) * -1);
+    right: calc(var(--hb-ledge-overhang) * -1);
+    top: calc(95% - 0.398 * var(--hb-ledge-height));
+    height: var(--hb-ledge-height);
+    background: transparent;
+    box-shadow: none;
+  }
 }
 
 html[data-theme="handbook"] .shelf-searching .volume {
@@ -259,6 +476,12 @@ html[data-theme="handbook"] .shelf-searching .volume::after {
   display: none;
 }
 
+html[data-theme="handbook"] body main.library .shelf-categorized {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(44px, 5.5vw, 72px);
+}
+
 html[data-theme="handbook"] .category-shelf {
   background: transparent;
   border: 0;
@@ -266,12 +489,38 @@ html[data-theme="handbook"] .category-shelf {
   box-shadow: none;
 }
 
-html[data-theme="handbook"] .shelf-category-plate {
+html[data-theme="handbook"] .shelf-categorized .category-shelf.shelf-grid {
+  row-gap: clamp(68px, 6vw, 92px);
+}
+
+html[data-theme="handbook"] .shelf-label-rail {
+  grid-column: 1 / -1;
+  padding: 0;
+  margin-bottom: -44px;
+}
+
+@media (max-width: 699px) {
+  html[data-theme="handbook"] .shelf-categorized .category-shelf.shelf-grid {
+    row-gap: 66px;
+  }
+  html[data-theme="handbook"] .shelf-label-rail {
+    margin-bottom: -44px;
+  }
+}
+
+html[data-theme="handbook"] .shelf-plate {
+  border: 1px solid var(--hb-border);
+  border-image: none;
   background: var(--hb-pill);
   color: var(--hb-ink);
-  border: 1px solid var(--hb-border);
   border-radius: 999px;
+  font-family: var(--hb-font);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  padding: 5px 14px;
   box-shadow: 0 2px 6px rgba(15, 23, 42, 0.06);
+  filter: none;
   backdrop-filter: blur(8px);
 }
 
@@ -302,13 +551,23 @@ html[data-theme="handbook"] .index-spine {
 /* Handbook 3D Cover Plate + Quarter-Bound & Full-Bleed Overlay Geometry
    Front cover corners calibrated directly to Blender cover-handbook-plate.avif */
 html[data-theme="handbook"] .volume {
+  position: relative;
+  z-index: 1;
   color: var(--hb-ink);
-  filter: drop-shadow(0 6px 12px rgba(15, 23, 42, 0.08));
+  filter: drop-shadow(5px 2px 5px rgba(15, 23, 42, 0.14)) drop-shadow(1px 2px 2px rgba(15, 23, 42, 0.1));
 }
 
 html[data-theme="handbook"] .volume:is(:hover, :focus-visible) {
-  translate: 0 -6px;
-  filter: drop-shadow(0 14px 22px rgba(15, 23, 42, 0.18));
+  translate: 0 -7px;
+  filter: drop-shadow(8px 11px 14px rgba(15, 23, 42, 0.2));
+}
+
+html[data-theme="handbook"][data-surface="dark"] .volume {
+  filter: drop-shadow(6px 2px 6px rgba(2, 6, 23, 0.45)) drop-shadow(1px 2px 3px rgba(2, 6, 23, 0.3));
+}
+
+html[data-theme="handbook"][data-surface="dark"] .volume:is(:hover, :focus-visible) {
+  filter: drop-shadow(10px 13px 16px rgba(2, 6, 23, 0.56));
 }
 
 html[data-theme="handbook"] .volume-render {
@@ -325,12 +584,12 @@ html[data-theme="handbook"] .volume-handbook-face {
 
 html[data-theme="handbook"] .volume-handbook-board {
   position: absolute;
-  left: 6.49%;
-  top: 3.77%;
-  width: 81.79%;
-  height: 92.56%;
+  left: 4.83%;
+  top: 2.11%;
+  width: 86%;
+  height: 92.98%;
   overflow: hidden;
-  clip-path: polygon(0% 2.99%, 99.41% 0%, 100% 100%, 0.22% 97.61%);
+  clip-path: polygon(0% 0.37%, 100% 0%, 100% 100%, 0% 99.63%);
   display: flex;
   align-items: stretch;
   text-align: left;
@@ -338,7 +597,7 @@ html[data-theme="handbook"] .volume-handbook-board {
 }
 
 html[data-theme="handbook"] .volume-handbook-spine {
-  flex: 0 0 12.6%;
+  flex: 0 0 10.75%;
   position: relative;
   background: var(--cover-spine, #1e3a5f);
   mix-blend-mode: multiply;
@@ -355,6 +614,7 @@ html[data-theme="handbook"] .volume-handbook-sheet {
   padding: 13% 10% 10%;
   gap: clamp(4px, 2.5cqw, 10px);
   color: #0f172a;
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.72), rgba(241, 245, 249, 0.54));
 }
 
 html[data-theme="handbook"] .volume-handbook-header {
@@ -431,7 +691,7 @@ html[data-theme="handbook"] .volume-cover-image--full {
 
 html[data-theme="handbook"] .volume-handbook-crease {
   position: absolute;
-  inset: 0 auto 0 11.4%;
+  inset: 0 auto 0 10.75%;
   width: 2px;
   background: linear-gradient(90deg, rgba(0, 0, 0, 0.18), rgba(255, 255, 255, 0.18));
   pointer-events: none;
@@ -724,7 +984,7 @@ html[data-theme="handbook"] .library-hall .hall-shelf {
   background: var(--hb-surface);
   border: 1px solid var(--hb-border);
   border-radius: 14px;
-  padding: 20px 18px 16px;
+  padding: 20px 18px 18px;
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
   backdrop-filter: blur(8px);
 }
@@ -735,17 +995,60 @@ html[data-theme="handbook"] .library-hall .hall-shelf:hover {
 }
 
 html[data-theme="handbook"] .library-hall .hall-alcove {
+  --hb-hall-ledge-h: 64px;
+  --hb-hall-ledge-cap: calc(var(--hb-hall-ledge-h) * 220 / 260);
   background: transparent;
   box-shadow: none;
+  aspect-ratio: 4 / 3;
+}
+
+html[data-theme="handbook"] .library-hall .hall-alcove::after {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  left: -10px;
+  right: -10px;
+  bottom: calc(44px - 0.602 * var(--hb-hall-ledge-h));
+  height: var(--hb-hall-ledge-h);
+  box-sizing: border-box;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 0 var(--hb-hall-ledge-cap);
+  border-image-source: var(--hb-ledge-art);
+  border-image-slice: 0 220 0 220 fill;
+  border-image-width: 0 var(--hb-hall-ledge-cap);
+  border-image-repeat: stretch;
+  pointer-events: none;
+}
+
+html[data-theme="handbook"] .library-hall .hall-books {
+  inset: auto 10% 44px;
+  height: 58%;
+}
+
+html[data-theme="handbook"] .library-hall .hall-book .hall-book-face img {
+  transform: none;
+}
+
+html[data-theme="handbook"] .library-hall .hall-book--solo .hall-book-face img {
+  transform: translateY(4.5%);
 }
 
 html[data-theme="handbook"] .library-hall .hall-plaque {
   background: transparent;
   border: 0;
+  border-image: none;
   box-shadow: none;
   color: var(--hb-ink);
   font-weight: 700;
   text-shadow: none;
+  filter: none;
+}
+
+html[data-theme="handbook"] .library-hall .hall-plaque::before,
+html[data-theme="handbook"] .library-hall .hall-plaque::after {
+  display: none;
+  content: none;
 }
 
 html[data-theme="handbook"] .library-hall .hall-description {
@@ -761,4 +1064,17 @@ html[data-theme="handbook"] .library-hall .hall-book--stack .hall-book-spine {
 html[data-theme="handbook"] .library-hall .hall-book--stack .hall-book-spine img {
   mix-blend-mode: multiply;
   filter: contrast(1.06);
+}
+
+@media (max-width: 699px) {
+  html[data-theme="handbook"] .library-hall .hall-alcove {
+    aspect-ratio: 760 / 413;
+  }
+  html[data-theme="handbook"] .library-hall .hall-alcove::after {
+    bottom: calc(40px - 0.602 * var(--hb-hall-ledge-h));
+  }
+  html[data-theme="handbook"] .library-hall .hall-books {
+    inset: auto 8% 40px;
+    height: 60%;
+  }
 }
