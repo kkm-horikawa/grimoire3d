@@ -1,6 +1,11 @@
 /// <reference types="vite/client" />
 import type { CSSProperties } from "react";
-import { coverOptions, selectCover } from "../../cli/cover-options.js";
+import {
+  coverOptions,
+  selectCover,
+  spineColorFor,
+} from "../../cli/cover-options.js";
+import type { ThemeName } from "../../cli/theme.js";
 
 // Visible cover bounds in each 600 × 760 shelf image, excluding transparent padding.
 const art = {
@@ -26,6 +31,15 @@ const spineArt = {
   green: new URL("./art/hall-spine-green.webp", import.meta.url).href,
 } as const;
 
+const handbookPlate = {
+  src: new URL("./art/cover-handbook-plate.avif", import.meta.url).href,
+  compact: new URL("./art/cover-handbook-plate-mobile.avif", import.meta.url)
+    .href,
+  opaqueBounds: [38, 29, 497, 704] as const,
+};
+const handbookSpine = new URL("./art/hall-spine-handbook.webp", import.meta.url)
+  .href;
+
 export const hallAlcoveArt = {
   desktop: new URL("./art/hall-alcove.webp", import.meta.url).href,
   mobile: new URL("./art/hall-alcove-mobile.webp", import.meta.url).href,
@@ -34,9 +48,28 @@ export const hallAlcoveArt = {
 
 export type BindingColor = string;
 
-export function coverFor(id: string, requested?: string) {
-  const binding = selectCover(id, requested);
+export function coverFor(
+  id: string,
+  requested?: string,
+  theme: ThemeName = "grimoire"
+) {
+  const binding = selectCover(id, requested, theme);
   const option = coverOptions[binding] ?? coverOptions.red;
+  const spineColor = spineColorFor(binding);
+  if (theme === "handbook") {
+    const style = {
+      "--cover-spine": spineColor,
+      "--leather-edge": spineColor,
+    } as CSSProperties;
+    return {
+      ...handbookPlate,
+      spineSrc: handbookSpine,
+      ...option,
+      spineColor,
+      binding,
+      style,
+    };
+  }
   const style = {
     "--cover-filter": option.filter,
     "--cover-lettering": option.lettering,
@@ -50,6 +83,7 @@ export function coverFor(id: string, requested?: string) {
     ...art[option.base],
     spineSrc: spineArt[option.base],
     ...option,
+    spineColor,
     binding,
     style,
   };
@@ -61,7 +95,13 @@ const resting = import.meta.glob<string>("./art/resting-*.avif", {
   import: "default",
 });
 
-export function restingImage(binding: string): string | undefined {
+export function restingImage(
+  binding: string,
+  theme: ThemeName = "grimoire"
+): string | undefined {
+  if (theme === "handbook") {
+    return resting["./art/resting-handbook.avif"];
+  }
   return (
     resting[`./art/resting-${binding}.avif`] ??
     resting["./art/resting-red.avif"]

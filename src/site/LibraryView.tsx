@@ -12,11 +12,12 @@ import {
 import { BookCover } from "../../cli/book-cover.js";
 import { LibraryFooter } from "../../cli/library-footer.js";
 import { ShelfPlate, shelfGroups } from "../../cli/shelf-groups.js";
+import { resolveTheme } from "../../cli/theme.js";
 import { type CoverOrigin, motionQuery } from "./BookTransition";
 import { coverFor } from "./covers";
 import { assetHref, bookHref, initialShelfArt } from "./navigation";
 import { SearchControl } from "./SearchControl";
-import type { BookSummary, Copy, Library } from "./types";
+import type { BookSummary, Copy, Library, ThemeName } from "./types";
 import "./category-shelves.css";
 
 export const shelfBatchSize = 12;
@@ -47,16 +48,18 @@ function normalize(text: string): string {
 
 function Volume({
   book,
+  theme,
   onOpen,
   front = false,
   opening,
 }: {
   book: BookSummary;
+  theme: ThemeName;
   onOpen: (event: MouseEvent<HTMLAnchorElement>) => void;
   opening: boolean;
   front?: boolean;
 }): JSX.Element {
-  const finish = coverFor(book.id, book.cover);
+  const finish = coverFor(book.id, book.cover, theme);
   return (
     <a
       className="volume"
@@ -75,6 +78,11 @@ function Volume({
         compact={finish.compact}
         artwork={book.coverImage && assetHref(book.coverImage)}
         loading={front ? "eager" : "lazy"}
+        theme={theme}
+        code={book.coverCode}
+        fit={book.coverFit}
+        overlay={book.coverOverlay}
+        spineColor={finish.spineColor}
       />
     </a>
   );
@@ -267,15 +275,25 @@ export function LibraryView({
             id: book.id,
             title: book.title,
             cover: book.cover,
+            theme: resolveTheme(library.theme),
+            code: book.coverCode,
+            fit: book.coverFit,
+            overlay: book.coverOverlay,
             artwork: book.coverImage && assetHref(book.coverImage),
             src:
               link.querySelector("img")?.currentSrc ||
-              coverFor(book.id, book.cover).src,
+              coverFor(book.id, book.cover, resolveTheme(library.theme)).src,
             rect,
           }
         : null
     );
-  }, [onLocateVolume, openingBookId, resultElements, shownResults]);
+  }, [
+    library.theme,
+    onLocateVolume,
+    openingBookId,
+    resultElements,
+    shownResults,
+  ]);
 
   function updateSearch(value: string): void {
     origins.current = new Map(
@@ -322,24 +340,31 @@ export function LibraryView({
     if (matchMedia(motionQuery).matches) return;
     event.preventDefault();
     const link = event.currentTarget;
+    const theme = resolveTheme(library.theme);
     onOpenVolume({
       id: book.id,
       title: book.title,
       cover: book.cover,
+      theme,
+      code: book.coverCode,
+      fit: book.coverFit,
+      overlay: book.coverOverlay,
       artwork: book.coverImage && assetHref(book.coverImage),
       src:
         link.querySelector("img")?.currentSrc ||
-        coverFor(book.id, book.cover).src,
+        coverFor(book.id, book.cover, theme).src,
       rect: link.getBoundingClientRect(),
     });
   }
 
+  const theme = resolveTheme(library.theme);
   const eagerBooks = new Set(shownResults.slice(0, 3).map(({ id }) => id));
   function showVolume(book: BookSummary): JSX.Element {
     return (
       <div className="shelf-cell" key={book.id}>
         <Volume
           book={book}
+          theme={theme}
           front={eagerBooks.has(book.id)}
           opening={openingBookId === book.id}
           onOpen={(event) => openVolume(book, event)}
@@ -498,7 +523,9 @@ export function LibraryView({
                     className="index-spine"
                     style={
                       {
-                        "--hue": coverFor(book.id, book.cover).hue,
+                        "--hue": coverFor(book.id, book.cover, theme).hue,
+                        "--cover-spine": coverFor(book.id, book.cover, theme)
+                          .spineColor,
                       } as CSSProperties
                     }
                     aria-hidden
