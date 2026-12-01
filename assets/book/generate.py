@@ -1,16 +1,25 @@
-"""Build from the repository root with blender -b -P assets/book/generate.py."""
+"""Build from the repository root with blender -b -P assets/book/generate.py [-- --theme grimoire|handbook]."""
 
+import argparse
 import math
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
 import bpy
 import numpy as np
+from bpy_extras.object_utils import world_to_camera_view
 from mathutils import Euler, Vector
 
 OUT = Path(__file__).resolve().parent
+ART = OUT.parent.parent / "src" / "site" / "art"
 bpy.ops.wm.read_factory_settings(use_empty=True)
+
+argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+parser = argparse.ArgumentParser(add_help=False)
+parser.add_argument("--theme", choices=("grimoire", "handbook"), default="grimoire")
+ARGS = parser.parse_args(argv)
 
 
 def material(name, color, metallic=0):
@@ -39,15 +48,17 @@ def mesh(name, vertices, faces, mat):
     return obj
 
 
-def box(name, center, dimensions, mat, bevel=0.015):
+def box(name, center, dimensions, mat, bevel=0.015, project_uv=None):
     bpy.ops.mesh.primitive_cube_add(size=1, location=center)
     obj = bpy.context.object
     obj.name = name
     obj.dimensions = dimensions
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     obj.data.materials.append(mat)
+    if project_uv is None:
+        project_uv = mat == leather
     for uv in list(obj.data.uv_layers):
-        if mat == leather:
+        if project_uv:
             # Project in physical units so the board and narrow spine share grain size.
             for polygon in obj.data.polygons:
                 axis = max(range(3), key=lambda i: abs(polygon.normal[i]))
@@ -57,7 +68,7 @@ def box(name, center, dimensions, mat, bevel=0.015):
                     uv.data[loop].uv = tuple(0.53 * vertex[i] for i in axes)
         else:
             obj.data.uv_layers.remove(uv)
-    if mat == gold and bevel <= 0.015:
+    if (mat == gold and bevel <= 0.015) or bevel <= 0:
         return obj
     mod = obj.modifiers.new("Rounded edges", "BEVEL")
     mod.width = bevel
@@ -68,8 +79,8 @@ def box(name, center, dimensions, mat, bevel=0.015):
     return obj
 
 
-def join_by_material():
-    for mat in (leather, edge, gold):
+def join_by_material(materials=None):
+    for mat in materials or (leather, edge, gold):
         parts = [
             o
             for o in bpy.context.scene.objects
@@ -88,8 +99,8 @@ def join_by_material():
         parts[0].name = mat.name
 
 
-def export(filename):
-    join_by_material()
+def export(filename, materials=None):
+    join_by_material(materials)
     bpy.ops.export_scene.gltf(
         filepath=str(OUT / filename),
         export_texcoords=True,
@@ -688,6 +699,430 @@ def closed():
         save_preview(scene, name)
 
 
-spread()
-render()
-closed()
+def handbook_materials():
+    hb_board = material("Handbook board", (0.64, 0.67, 0.72))
+    hb_board.node_tree.nodes.get("Principled BSDF").inputs["Roughness"].default_value = 0.72
+    hb_board.node_tree.nodes.get("Principled BSDF").inputs[
+        "Specular IOR Level"
+    ].default_value = 0.12
+
+    hb_front = material("Handbook front board", (0.84, 0.85, 0.87))
+    hb_front.node_tree.nodes.get("Principled BSDF").inputs["Roughness"].default_value = 0.70
+    hb_front.node_tree.nodes.get("Principled BSDF").inputs[
+        "Specular IOR Level"
+    ].default_value = 0.10
+
+    hb_spine = material("Handbook spine", (0.86, 0.87, 0.88))
+    tree = hb_spine.node_tree
+    shader = tree.nodes.get("Principled BSDF")
+    shader.inputs["Roughness"].default_value = 0.80
+    shader.inputs["Specular IOR Level"].default_value = 0.08
+    y, x = np.meshgrid(
+        np.linspace(0, 1, 512, endpoint=False),
+        np.linspace(0, 1, 512, endpoint=False),
+        indexing="ij",
+    )
+    rng = np.random.default_rng(7)
+    freq = 96
+    warp = 0.5 + 0.5 * np.cos(2 * math.pi * freq * x)
+    weft = 0.5 + 0.5 * np.cos(2 * math.pi * freq * y)
+    weave = (
+        0.52 * warp * (0.35 + 0.65 * np.sin(math.pi * y * freq) ** 2)
+        + 0.48 * weft * (0.35 + 0.65 * np.cos(math.pi * x * freq) ** 2)
+        + 0.10 * rng.normal(size=(512, 512))
+    )
+    weave -= np.mean(weave)
+    cloth_val = np.clip(0.89 + 0.032 * weave, 0.80, 0.96)
+    cloth_tex = packed_image(
+        "Linen weave", np.repeat(cloth_val[:, :, None], 3, axis=2)
+    )
+    connect_normal(tree, packed_image("Linen relief", detail_normals(weave, 1.0), True), shader)
+    dye = tree.nodes.new("ShaderNodeMix")
+    dye.name = "Spine dye"
+    dye.data_type = "RGBA"
+    dye.blend_type = "MULTIPLY"
+    dye.inputs[0].default_value = 1.0
+    dye.inputs[6].default_value = (1.0, 1.0, 1.0, 1.0)
+    tree.links.new(image_node(tree, cloth_tex).outputs["Color"], dye.inputs[7])
+    tree.links.new(dye.outputs[2], shader.inputs["Base Color"])
+
+    hb_paper = material("Handbook paper", (0.955, 0.960, 0.968))
+    p_tree = hb_paper.node_tree
+    p_shader = p_tree.nodes.get("Principled BSDF")
+    p_shader.inputs["Roughness"].default_value = 0.88
+    p_shader.inputs["Specular IOR Level"].default_value = 0.08
+    p_rng = np.random.default_rng(11)
+    tooth = 0.0035 * p_rng.normal(size=(256, 512))
+    t = np.linspace(0, 1, 512)[None, :]
+    gutter = np.exp(-t * 384 / 14)
+    rim = 0.008 + 0.014 * t**3
+    rgb = np.stack(
+        [
+            base + tooth - rim - shade * gutter
+            for base, shade in [(0.955, 0.095), (0.960, 0.088), (0.968, 0.078)]
+        ],
+        axis=-1,
+    )
+    p_tree.links.new(
+        image_node(p_tree, packed_image("Handbook paper surface", rgb)).outputs["Color"],
+        p_shader.inputs["Base Color"],
+    )
+    connect_normal(p_tree, packed_image("Handbook tooth", detail_normals(tooth, 0.5), True), p_shader)
+
+    hb_edge = material("Handbook edges", (0.86, 0.88, 0.90))
+    e_shader = hb_edge.node_tree.nodes.get("Principled BSDF")
+    e_shader.inputs["Roughness"].default_value = 0.86
+    e_shader.inputs["Specular IOR Level"].default_value = 0.08
+    e_tint = hb_edge.node_tree.nodes.new("ShaderNodeVertexColor")
+    e_tint.layer_name = "Edge bands"
+    hb_edge.node_tree.links.new(e_tint.outputs["Color"], e_shader.inputs["Base Color"])
+
+    return hb_board, hb_front, hb_spine, hb_paper, hb_edge
+
+
+def save_rgba(scene, dest, width, height, format_args=("-quality", "86")):
+    with tempfile.TemporaryDirectory() as directory:
+        raw = Path(directory) / "raw.png"
+        scene.render.filepath = str(raw)
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.image_settings.color_mode = "RGBA"
+        bpy.ops.render.render(write_still=True)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        cmd = ["convert", str(raw)]
+        if (width, height) != (scene.render.resolution_x, scene.render.resolution_y):
+            cmd.extend(["-resize", f"{width}x{height}!"])
+        cmd.extend([*format_args, str(dest)])
+        subprocess.run(cmd, check=True)
+
+
+def handbook_spread():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    hb_board, _, hb_spine, hb_paper, hb_edge = handbook_materials()
+
+    box("Boards", (0, 0, 0.03), (6.94, 4.01, 0.14), hb_board, 0.015, project_uv=False)
+    box(
+        "Rounded back",
+        (0, 0, 0.032),
+        (0.44, 4.04, 0.16),
+        hb_spine,
+        0.025,
+        project_uv=True,
+    )
+
+    segments = 18
+    for side in (-1, 1):
+        vertices, faces = [], []
+        for layer in range(12):
+            inset = layer / 12
+            first = len(vertices)
+            for i in range(segments + 1):
+                t = (i / segments) ** 1.22
+                for depth, v in (
+                    (inset, -1),
+                    (inset, 1),
+                    (inset + 0.075, 1),
+                    (inset + 0.075, -1),
+                ):
+                    vertices.append(sheet(side, t, v, depth))
+            for i in range(segments):
+                for j in (1, 3):
+                    a = first + i * 4 + j
+                    b = first + i * 4 + (j + 1) % 4
+                    face = (a, a + 4, b + 4, b)
+                    faces.append(face if side == 1 else face[::-1])
+            a = first + (segments - 1) * 4
+            lip = (a, a + 4, a + 5, a + 1)
+            faces.append(lip if side == 1 else lip[::-1])
+            end = first + segments * 4
+            face = (end, end + 3, end + 2, end + 1)
+            faces.append(face if side == 1 else face[::-1])
+        block = mesh(
+            "RightSignatures" if side == 1 else "Signatures",
+            vertices,
+            faces,
+            hb_edge,
+        )
+        for polygon in block.data.polygons:
+            polygon.use_smooth = True
+        tint = block.data.color_attributes.new(
+            name="Edge bands", type="BYTE_COLOR", domain="POINT"
+        )
+        for index, item in enumerate(tint.data):
+            layer = index // (4 * (segments + 1))
+            value = (1.0, 0.88, 0.96, 0.91)[layer % 4] * (
+                1.06 if index % 4 in (0, 1) else 0.89
+            )
+            item.color = (value * 0.88, value * 0.895, value * 0.915, 1)
+
+        rows = [j / 8 - 1 for j in range(17)] if side == 1 else [-1, 1]
+        points = [sheet(side, i / 40, v, -0.008) for i in range(41) for v in rows]
+        stride = len(rows)
+        faces = [
+            (a, a + stride, a + stride + 1, a + 1)
+            for i in range(40)
+            for j in range(stride - 1)
+            for a in [i * stride + j]
+        ]
+        leaf = mesh(
+            "RightPage" if side == 1 else "LeftPage",
+            points,
+            faces if side == 1 else [f[::-1] for f in faces],
+            hb_paper,
+        )
+        uv = leaf.data.uv_layers.new()
+        for loop in leaf.data.loops:
+            x, y, _ = points[loop.vertex_index]
+            uv.data[loop.index].uv = (0.001 + 0.998 * abs(x) / 3.12, y * 0.37)
+        for poly in leaf.data.polygons:
+            poly.use_smooth = True
+        if side == 1:
+            below = bpy.data.objects["LeftPage"].copy()
+            below.scale.x = -1
+            below.name = "UnderPage"
+            below.location.z = 0
+            leaf.location.z = 0.003
+            bpy.context.collection.objects.link(below)
+            page_turn(leaf, rows)
+
+    export("open-handbook.glb", materials=(hb_board, hb_spine, hb_edge))
+
+    # Render resting-handbook.avif aligned to .book-resting (-13.529%, -7.651%, 115.302%, 127.058%).
+    hb_spine.node_tree.nodes["Spine dye"].inputs[6].default_value = (0.018, 0.048, 0.13, 1.0)
+    scene = bpy.context.scene
+    bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, -0.045))
+    floor = bpy.context.object
+    floor.name = "Shadow floor"
+    floor.data.materials.append(hb_board)
+    floor.is_shadow_catcher = True
+    scene.world = bpy.data.worlds.new("Studio")
+    scene.world.color = (0.74, 0.74, 0.74)
+    bpy.ops.object.light_add(type="AREA", location=(0, 1, 10))
+    light = bpy.context.object
+    light.data.energy = 1280
+    light.data.shape = "DISK"
+    light.data.size = 9
+    light.rotation_euler = (-light.location).to_track_quat("-Z", "Y").to_euler()
+    bpy.ops.object.camera_add(location=(0, -3.78985, 24.21046))
+    cam = bpy.context.object
+    cam.rotation_euler = (0.149987, 0, 0)
+    cam.data.lens = 88.6082
+    scene.camera = cam
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = True
+    scene.render.film_transparent = True
+    scene.render.resolution_x, scene.render.resolution_y = 1440, 810
+    scene.render.resolution_percentage = 100
+    scene.view_settings.view_transform = "Standard"
+    bpy.context.view_layer.update()
+
+    pts = []
+    for name in ("LeftPage", "UnderPage"):
+        obj = bpy.data.objects[name]
+        mw = obj.matrix_world
+        for v in obj.data.vertices:
+            uvw = world_to_camera_view(scene, cam, mw @ v.co)
+            pts.append((uvw.x * 1440.0, (1.0 - uvw.y) * 810.0))
+    min_x = min(p[0] for p in pts)
+    max_x = max(p[0] for p in pts)
+    min_y = min(p[1] for p in pts)
+    max_y = max(p[1] for p in pts)
+    target_min_x = 7.651 / 115.302 * 1440.0
+    target_max_x = 107.651 / 115.302 * 1440.0
+    target_min_y = 13.529 / 127.058 * 810.0
+    target_max_y = 113.529 / 127.058 * 810.0
+
+    with tempfile.TemporaryDirectory() as directory:
+        raw = Path(directory) / "resting-raw.png"
+        warped = Path(directory) / "resting-warped.png"
+        scene.render.filepath = str(raw)
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.image_settings.color_mode = "RGBA"
+        bpy.ops.render.render(write_still=True)
+        dest = ART / "resting-handbook.avif"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        sx = (max_x - min_x) / (target_max_x - target_min_x)
+        sy = (max_y - min_y) / (target_max_y - target_min_y)
+        tx = min_x - sx * target_min_x
+        ty = min_y - sy * target_min_y
+        subprocess.run(
+            [
+                "python3",
+                "-c",
+                (
+                    "from PIL import Image; "
+                    f"im = Image.open({str(raw)!r}).convert('RGBA'); "
+                    f"out = im.transform((1440, 810), Image.Transform.AFFINE, ({sx}, 0, {tx}, 0, {sy}, {ty}), resample=Image.Resampling.BICUBIC); "
+                    f"out.save({str(warped)!r})"
+                ),
+            ],
+            check=True,
+        )
+        subprocess.run(
+            ["convert", str(warped), "-quality", "86", str(dest)],
+            check=True,
+        )
+
+
+def handbook_closed():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    hb_board, hb_front, hb_spine, _, hb_edge = handbook_materials()
+
+    box("Back board", (0, 0, 0), (3.0, 4.12, 0.09), hb_board, 0.015, project_uv=False)
+    cut = box(
+        "Page block", (0.04, 0, 0.34), (2.90, 4.02, 0.59), hb_edge, 0.012, project_uv=False
+    )
+    cut_color = cut.data.color_attributes.new(
+        name="Edge bands", type="BYTE_COLOR", domain="POINT"
+    )
+    for item in cut_color.data:
+        item.color = (0.93, 0.94, 0.955, 1)
+
+    vertices, faces = [], []
+    for i in range(18):
+        z = 0.08 + i * 0.030
+        a = len(vertices)
+        for y in (-2.005, 2.005):
+            vertices.extend([(1.491, y, z), (1.491, y, z + 0.010)])
+        faces.append((a, a + 2, a + 3, a + 1))
+    seams = mesh("Fore-edge leaves", vertices, faces, hb_edge)
+    tint = seams.data.color_attributes.new(
+        name="Edge bands", type="BYTE_COLOR", domain="POINT"
+    )
+    for item in tint.data:
+        item.color = (0.70, 0.72, 0.76, 1)
+
+    box("Front board", (0.14, 0, 0.68), (2.72, 4.12, 0.09), hb_front, 0.014, project_uv=False)
+    box("Cloth hinge", (-1.34, 0, 0.68), (0.28, 4.12, 0.091), hb_spine, 0.014, project_uv=True)
+    box("Spine wrap", (-1.45, 0, 0.34), (0.16, 4.12, 0.76), hb_spine, 0.055, project_uv=True)
+
+    scene = bpy.context.scene
+    bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, -0.048))
+    floor = bpy.context.object
+    floor.name = "Shadow floor"
+    floor.data.materials.append(hb_board)
+    floor.is_shadow_catcher = True
+    bpy.ops.object.camera_add(location=(1.95, -0.08, 10.45))
+    cam = bpy.context.object
+    cam.rotation_euler = (0.008, 0.184, -0.003)
+    cam.data.lens = 78
+    scene.camera = cam
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 24
+    scene.cycles.use_denoising = True
+    scene.render.film_transparent = True
+    scene.view_settings.view_transform = "Standard"
+    scene.render.resolution_x, scene.render.resolution_y = 600, 760
+    scene.world = bpy.data.worlds.new("Studio")
+    scene.world.color = (0.68, 0.68, 0.68)
+
+    for loc, energy, size, size_y in (
+        ((-1.2, 4.2, 8.2), 620, 6.5, None),
+        ((4.8, 0.4, 2.4), 190, 1.4, 4.5),
+        ((1.2, -1.2, 7.5), 140, 6.0, None),
+    ):
+        bpy.ops.object.light_add(type="AREA", location=loc)
+        light = bpy.context.object
+        light.data.energy = energy
+        light.data.color = (1.0, 1.0, 1.0)
+        if size_y is not None:
+            light.data.shape = "RECTANGLE"
+            light.data.size = size
+            light.data.size_y = size_y
+        else:
+            light.data.size = size
+        light.rotation_euler = (-light.location).to_track_quat("-Z", "Y").to_euler()
+
+    # Log exact projected Front Cover corners (including left cloth hinge wrap) on 600x760 plate.
+    bpy.context.view_layer.update()
+    front_corners = [
+        Vector((-1.50, 2.06, 0.725)),
+        Vector((1.50, 2.06, 0.725)),
+        Vector((1.50, -2.06, 0.725)),
+        Vector((-1.50, -2.06, 0.725)),
+    ]
+    projected = [world_to_camera_view(scene, cam, pt) for pt in front_corners]
+    print(
+        "HANDBOOK_FRONT_QUAD_PCT:",
+        [(round(p.x * 100, 2), round((1.0 - p.y) * 100, 2)) for p in projected],
+    )
+
+    # Save closed cover plates with smooth alpha feather at canvas edges so cast shadows never leave a visible rectangle.
+    with tempfile.TemporaryDirectory() as directory:
+        raw = Path(directory) / "plate-raw.png"
+        feathered = Path(directory) / "plate-feathered.png"
+        scene.render.filepath = str(raw)
+        scene.render.image_settings.file_format = "PNG"
+        scene.render.image_settings.color_mode = "RGBA"
+        bpy.ops.render.render(write_still=True)
+        subprocess.run(
+            [
+                "python3",
+                "-c",
+                (
+                    "import numpy as np; from PIL import Image; "
+                    f"im = Image.open({str(raw)!r}).convert('RGBA'); "
+                    "arr = np.array(im, dtype=np.float32); "
+                    "h, w = arr.shape[:2]; "
+                    "xs = np.arange(w, dtype=np.float32); ys = np.arange(h, dtype=np.float32); "
+                    "mx = np.minimum(np.clip(xs / 30.0, 0.0, 1.0), np.clip((w - 1 - xs) / 36.0, 0.0, 1.0)); "
+                    "my = np.minimum(np.clip(ys / 24.0, 0.0, 1.0), np.clip((h - 1 - ys) / 28.0, 0.0, 1.0)); "
+                    "mask = (my[:, None] ** 1.5) * (mx[None, :] ** 1.5); "
+                    "arr[:, :, 3] = np.clip(arr[:, :, 3] * mask, 0, 255); "
+                    f"Image.fromarray(arr.astype(np.uint8), 'RGBA').save({str(feathered)!r})"
+                ),
+            ],
+            check=True,
+        )
+        ART.mkdir(parents=True, exist_ok=True)
+        subprocess.run(
+            ["convert", str(feathered), "-quality", "86", str(ART / "cover-handbook-plate.avif")],
+            check=True,
+        )
+        subprocess.run(
+            [
+                "convert",
+                str(feathered),
+                "-resize",
+                "420x532!",
+                "-quality",
+                "82",
+                str(ART / "cover-handbook-plate-mobile.avif"),
+            ],
+            check=True,
+        )
+
+
+def handbook_hall_spine():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    _, _, hb_spine, _, _ = handbook_materials()
+    box("Hall spine", (0, 0, 0), (0.98, 4.12, 0.52), hb_spine, 0.08, project_uv=True)
+    scene = bpy.context.scene
+    bpy.ops.object.camera_add(location=(0, 0, 9.6))
+    cam = bpy.context.object
+    cam.data.lens = 82
+    scene.camera = cam
+    scene.render.engine = "CYCLES"
+    scene.cycles.samples = 16
+    scene.cycles.use_denoising = True
+    scene.render.film_transparent = True
+    scene.view_settings.view_transform = "Standard"
+    scene.render.resolution_x, scene.render.resolution_y = 120, 452
+    scene.world = bpy.data.worlds.new("Studio")
+    scene.world.color = (0.72, 0.72, 0.72)
+    bpy.ops.object.light_add(type="AREA", location=(-2.4, 1.5, 6.0))
+    key = bpy.context.object
+    key.data.energy = 240
+    key.data.size = 3.0
+    key.rotation_euler = (-key.location).to_track_quat("-Z", "Y").to_euler()
+    save_rgba(scene, ART / "hall-spine-handbook.webp", 120, 452, ("-quality", "88"))
+
+
+if ARGS.theme == "handbook":
+    handbook_spread()
+    handbook_closed()
+    handbook_hall_spine()
+else:
+    spread()
+    render()
+    closed()
