@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import { type JSX, useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
@@ -224,5 +224,74 @@ describe("library categories and publication dates", () => {
     ).not.toBeNull();
     expect(screen.getByText("Engineering Team")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Grimoire3D" })).toBeNull();
+  });
+
+  it("toggles data-stuck on sticky library heading only when the sentinel scrolls past the top", () => {
+    let sentinelCallback: IntersectionObserverCallback | undefined;
+    let observedSentinel: Element | undefined;
+
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        private callback: IntersectionObserverCallback;
+        constructor(callback: IntersectionObserverCallback) {
+          this.callback = callback;
+        }
+        observe(target: Element): void {
+          if (target.classList.contains("library-heading-sentinel")) {
+            sentinelCallback = this.callback;
+            observedSentinel = target;
+          }
+        }
+        disconnect(): void {}
+      }
+    );
+
+    const smallBooks: BookSummary[] = Array.from({ length: 6 }, (_, index) => ({
+      id: `small-${index + 1}`,
+      title: `Small ${index + 1}`,
+    }));
+    const { container, rerender } = render(<Demo books={smallBooks} />);
+    expect(container.querySelector(".library-heading-sentinel")).toBeNull();
+    expect(container.querySelector(".library-heading-sticky")).toBeNull();
+
+    const largeBooks: BookSummary[] = Array.from({ length: 7 }, (_, index) => ({
+      id: `book-${index + 1}`,
+      title: `Book ${index + 1}`,
+    }));
+    rerender(<Demo books={largeBooks} />);
+
+    const sentinel = container.querySelector(".library-heading-sentinel");
+    const heading = container.querySelector(".library-heading-sticky");
+    expect(sentinel).not.toBeNull();
+    expect(heading).not.toBeNull();
+    expect(heading?.hasAttribute("data-stuck")).toBe(false);
+    expect(observedSentinel).toBe(sentinel);
+
+    act(() => {
+      sentinelCallback?.(
+        [
+          {
+            isIntersecting: false,
+            boundingClientRect: { top: -1 } as DOMRectReadOnly,
+          } as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver
+      );
+    });
+    expect(heading?.getAttribute("data-stuck")).toBe("true");
+
+    act(() => {
+      sentinelCallback?.(
+        [
+          {
+            isIntersecting: true,
+            boundingClientRect: { top: 24 } as DOMRectReadOnly,
+          } as IntersectionObserverEntry,
+        ],
+        {} as IntersectionObserver
+      );
+    });
+    expect(heading?.hasAttribute("data-stuck")).toBe(false);
   });
 });

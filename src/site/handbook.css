@@ -17,6 +17,32 @@ html[data-custom-bg="true"] .library {
   background-attachment: fixed;
 }
 
+html[data-custom-bg="true"]:not([data-theme="handbook"]) .library {
+  --custom-pad-inline: 7.1vw;
+  overflow-x: clip;
+}
+
+html[data-custom-bg="true"]:not([data-theme="handbook"]) .library-heading-sticky {
+  width: calc(100% + var(--custom-pad-inline) * 2);
+  margin-inline: calc(var(--custom-pad-inline) * -1);
+  padding-inline: var(--custom-pad-inline);
+  background: transparent;
+  transition: background-color 0.18s ease;
+}
+
+html[data-custom-bg="true"]:not([data-theme="handbook"]) .library-heading-sticky[data-stuck="true"] {
+  z-index: 3;
+  background: color-mix(in srgb, var(--site-bg-color, #1c0712) 84%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (max-width: 699px) {
+  html[data-custom-bg="true"]:not([data-theme="handbook"]) .library {
+    --custom-pad-inline: 12px;
+  }
+}
+
 html[data-custom-bg="true"] .reader,
 html[data-custom-bg="true"] .book-transition-backdrop {
   background-image: var(--reader-bg-image, var(--site-bg-image, none));
@@ -81,6 +107,7 @@ html[data-theme="handbook"] .status-screen {
 }
 
 html[data-theme="handbook"] .library {
+  --hb-pad-inline: 7.1vw;
   background-image: var(--hb-scrim), var(--shelf-bg-image, var(--site-bg-image, none));
   background-position: center;
   background-size: cover;
@@ -88,6 +115,12 @@ html[data-theme="handbook"] .library {
   display: flex;
   flex-direction: column;
   overflow-x: clip;
+}
+
+@media (max-width: 699px) {
+  html[data-theme="handbook"] .library {
+    --hb-pad-inline: 12px;
+  }
 }
 
 html[data-theme="handbook"] .reader,
@@ -105,7 +138,14 @@ html[data-theme="handbook"] .brand {
   letter-spacing: -0.01em;
 }
 
+html[data-theme="handbook"] .library-heading-sentinel {
+  width: 100%;
+  margin-top: clamp(12px, 2vh, 24px);
+  flex: none;
+}
+
 html[data-theme="handbook"] .library-heading {
+  width: 100%;
   margin-top: clamp(12px, 2vh, 24px);
 }
 
@@ -117,10 +157,31 @@ html[data-theme="handbook"] .library-heading h1 {
 }
 
 html[data-theme="handbook"] .library-heading-sticky {
+  width: calc(100% + var(--hb-pad-inline) * 2);
+  margin-top: 0;
+  margin-inline: calc(var(--hb-pad-inline) * -1);
+  padding-inline: var(--hb-pad-inline);
+  background: transparent;
+  backdrop-filter: none;
+  border-bottom: 1px solid transparent;
+  box-shadow: none;
+  transition:
+    background-color 0.18s ease,
+    border-color 0.18s ease,
+    box-shadow 0.18s ease;
+}
+
+html[data-theme="handbook"] .library-heading-sticky[data-stuck="true"] {
+  z-index: 3;
   background: var(--hb-surface);
   backdrop-filter: blur(12px);
-  border-bottom: 1px solid var(--hb-border);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom-color: var(--hb-border);
   box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06);
+}
+
+html[data-theme="handbook"][data-surface="dark"] .library-heading-sticky[data-stuck="true"] {
+  box-shadow: 0 6px 20px rgba(2, 6, 23, 0.28);
 }
 
 html[data-theme="handbook"] .shelf-search,
@@ -536,15 +597,54 @@ html[data-theme="handbook"] .library-footer {
 }
 
 /* Index view */
+html[data-theme="handbook"] .book-count {
+  font-style: normal;
+  font-size: 14px;
+}
+
+html[data-theme="handbook"] .index-count::before,
+html[data-theme="handbook"] .index-count::after {
+  background: var(--hb-border);
+}
+
+html[data-theme="handbook"] .library-index {
+  width: min(100%, 980px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: transparent;
+}
+
+html[data-theme="handbook"] .library-index li + li {
+  border-top: 0;
+}
+
 html[data-theme="handbook"] .library-index a {
   background: var(--hb-surface);
   color: var(--hb-ink);
   border: 1px solid var(--hb-border);
   border-radius: 10px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+  font-size: clamp(16px, 1.3vw, 20px);
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+html[data-theme="handbook"] .library-index a:is(:hover, :focus-visible) {
+  background: var(--hb-pill-hover);
+  border-color: var(--hb-accent);
 }
 
 html[data-theme="handbook"] .index-spine {
   background: var(--cover-spine, var(--hb-accent));
+  border-color: rgba(15, 23, 42, 0.16);
+  box-shadow: 1px 2px 4px rgba(15, 23, 42, 0.16);
   filter: none;
 }
 
