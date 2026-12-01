@@ -23,6 +23,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { resolveSurface, resolveTheme } from "../../cli/theme.js";
 import { coverFor, restingImage } from "./covers";
 import {
   bookHref,
@@ -296,11 +297,15 @@ export function BookReader({
     if (!wide) setReady(false);
   }, [wide]);
   const { pages } = book;
+  const theme = resolveTheme(library.theme);
+  const surface = resolveSurface(theme, library.background);
   const appendices = book.appendices ?? [];
   const hasAppendices = appendices.length > 0;
   const { binding, style } = coverFor(
     book.id,
-    book.cover ?? (library.shelf ? undefined : "red")
+    book.cover ??
+      (library.shelf ? undefined : theme === "grimoire" ? "red" : undefined),
+    theme
   );
   const entries = useMemo(
     () => (opened ? catalogEntries(pages, text.cover) : []),
@@ -814,7 +819,9 @@ export function BookReader({
             {wide && (
               <div
                 className="book-resting"
-                style={{ backgroundImage: `url("${restingImage(binding)}")` }}
+                style={{
+                  backgroundImage: `url("${restingImage(binding, theme)}")`,
+                }}
               />
             )}
           </div>
@@ -831,6 +838,8 @@ export function BookReader({
             <Suspense fallback={null}>
               <BookScene
                 binding={binding}
+                theme={theme}
+                surface={surface}
                 fittedRead={fittedRead}
                 onReady={sceneReady}
                 turn={turn}

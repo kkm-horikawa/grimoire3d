@@ -1,4 +1,21 @@
 import type { LibraryPublisher } from "../../cli/library-footer";
+import type {
+  BackgroundSettings,
+  CoverFit,
+  SurfaceMode,
+  ThemeName,
+  UiSettings,
+  UiTone,
+} from "../../cli/theme";
+
+export type {
+  BackgroundSettings as BackgroundConfig,
+  CoverFit,
+  SurfaceMode,
+  ThemeName,
+  UiSettings as UiConfig,
+  UiTone,
+};
 
 export type Locale = "en" | "ja";
 
@@ -6,6 +23,9 @@ export interface BookSummary {
   id: string;
   title: string;
   cover?: string;
+  coverCode?: string;
+  coverFit?: CoverFit;
+  coverOverlay?: boolean;
   coverImage?: string;
   category?: string;
   date?: string;
@@ -16,6 +36,9 @@ export interface Library {
   locale: Locale;
   shelf: boolean;
   magicMode?: boolean;
+  theme?: ThemeName;
+  background?: BackgroundSettings;
+  ui?: UiSettings;
   siteUrl?: string;
   footer?: LibraryPublisher;
   books: BookSummary[];
@@ -25,6 +48,10 @@ export interface HallBookPreview {
   id: string;
   title: string;
   cover?: string;
+  coverCode?: string;
+  coverFit?: CoverFit;
+  coverOverlay?: boolean;
+  coverImage?: string;
 }
 
 export interface HallShelf {
@@ -39,6 +66,9 @@ export interface LibraryHall {
   title: string;
   description?: string;
   locale: Locale;
+  theme?: ThemeName;
+  background?: BackgroundSettings;
+  ui?: UiSettings;
   siteUrl?: string;
   author?: string;
   footer?: LibraryPublisher;
@@ -183,7 +213,100 @@ export const copy = {
   },
 } as const;
 
-export type Copy = (typeof copy)[Locale];
+export type Copy = {
+  readonly library: string;
+  readonly shelves: string;
+  readonly index: string;
+  readonly find: string;
+  readonly searchText: string;
+  readonly searchLibrary: string;
+  readonly searchBook: string;
+  readonly searchQuery: string;
+  readonly searchLoading: string;
+  readonly searchUnavailable: string;
+  readonly searchResults: (count: number) => string;
+  readonly searchMore: string;
+  readonly category: string;
+  readonly allCategories: string;
+  readonly otherBooks: string;
+  readonly sort: string;
+  readonly defaultOrder: string;
+  readonly newestFirst: string;
+  readonly clear: string;
+  readonly zero: string;
+  readonly count: (count: number) => string;
+  readonly matches: (count: number) => string;
+  readonly contents: string;
+  readonly appendix: string;
+  readonly appendices: string;
+  readonly opensInNewTab: string;
+  readonly scrollableTable: string;
+  readonly loadVideo: string;
+  readonly openVideo: string;
+  readonly diagram: string;
+  readonly image: string;
+  readonly imageExpand: (label: string) => string;
+  readonly imagePan: string;
+  readonly imageFit: string;
+  readonly fit: string;
+  readonly diagramExpand: string;
+  readonly diagramPan: string;
+  readonly diagramFit: string;
+  readonly zoomIn: string;
+  readonly zoomOut: string;
+  readonly diagramError: string;
+  readonly magic: string;
+  readonly cover: string;
+  readonly chapterPages: (chapter: string) => string;
+  readonly previous: string;
+  readonly next: string;
+  readonly close: string;
+  readonly unavailable: string;
+  readonly loading: string;
+  readonly hallEmpty: string;
+  readonly hallUnavailable: string;
+};
+
+const docsOverrides: Record<Locale, Partial<Copy>> = {
+  en: {
+    library: "Documents",
+    shelves: "Shelf",
+    index: "List",
+    find: "Filter documents",
+    searchLibrary: "Search documents",
+    searchBook: "Search this document",
+    otherBooks: "Other documents",
+    sort: "Sort documents",
+    zero: "No documents found",
+    count: (count: number) =>
+      `${count} ${count === 1 ? "document" : "documents"}`,
+    matches: (count: number) =>
+      `${count} ${count === 1 ? "document" : "documents"} found`,
+    hallEmpty: "No document collections are available.",
+    hallUnavailable: "Document collections could not be loaded.",
+  },
+  ja: {
+    library: "ドキュメント一覧",
+    shelves: "棚表示",
+    index: "リスト",
+    find: "ドキュメントを探す",
+    searchLibrary: "ドキュメントを検索",
+    searchBook: "このドキュメントを検索",
+    otherBooks: "その他のドキュメント",
+    sort: "並び順",
+    zero: "一致するドキュメントがありません",
+    count: (count: number) => `${count} 件`,
+    matches: (count: number) => `${count} 件見つかりました`,
+    hallEmpty: "表示できるコレクションがありません。",
+    hallUnavailable: "コレクション一覧を読み込めませんでした。",
+  },
+};
+
+export function copyFor(locale: Locale, tone: UiTone = "classic"): Copy {
+  return tone === "docs"
+    ? { ...copy[locale], ...docsOverrides[locale] }
+    : copy[locale];
+}
 
 export function pageKey(page: Page): string {
   const chapter = encodeURIComponent(page.id);

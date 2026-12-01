@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { LibraryHallView } from "../../src/site/LibraryHallView";
-import { copy, type LibraryHall } from "../../src/site/types";
+import { copy, copyFor, type LibraryHall } from "../../src/site/types";
 
 describe("LibraryHallView", () => {
   const sampleHall: LibraryHall = {
@@ -91,5 +91,23 @@ describe("LibraryHallView", () => {
     expect(
       screen.getByText("表示できる書架がありません。")
     ).toBeInTheDocument();
+  });
+
+  it("renders handbook collection cards without alcove frames or Grimoire3D credit when credit is false", () => {
+    const { container } = render(
+      <LibraryHallView
+        hall={{
+          ...sampleHall,
+          theme: "handbook",
+          ui: { tone: "docs" },
+          footer: { label: "Engineering Team", credit: false },
+        }}
+        text={copyFor("en", "docs")}
+      />
+    );
+    expect(container.querySelector(".hall-alcove-frame")).toBeNull();
+    expect(container.querySelector(".volume-handbook-face")).not.toBeNull();
+    expect(screen.getAllByText("Engineering Team").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Grimoire3D" })).toBeNull();
   });
 });

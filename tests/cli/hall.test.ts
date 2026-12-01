@@ -275,4 +275,60 @@ describe("Multi-shelf Library Hall configuration and build", () => {
     expect(releaseHtml).toContain("SECRET_RELEASE_TEXT");
     expect(releaseHtml).not.toContain("SECRET_PRODUCT_TEXT");
   });
+
+  it("propagates handbook theme, background assets, and hides hall alcoves and credits when configured", async () => {
+    await write("bg/hall.webp", "hall-bg");
+    await write(
+      "grimoire.yml",
+      [
+        "locale: en",
+        "title: Engineering Collections",
+        "theme: handbook",
+        "background:",
+        "  preset: studio-light",
+        "  image: ./bg/hall.webp",
+        "ui:",
+        "  tone: docs",
+        "footer:",
+        "  label: Engineering Team",
+        "  credit: false",
+        "shelves:",
+        "  - id: core",
+        "    title: Core Platform",
+        "    docsDir: docs/core",
+      ].join("\n")
+    );
+    await write(
+      "docs/core/spec/index.md",
+      "---\ncover:\n  color: '#1e3a5f'\n  code: RFC-01\n---\n# Core Spec"
+    );
+    await write(
+      "template/hall.html",
+      '<html lang="en"><head><meta charset="UTF-8"><title>Default</title><script type="module" src="./assets/hall-123.js"></script></head><body><div id="root"></div></body></html>'
+    );
+    await write("template/assets/cover-handbook-plate-123.avif", "plate");
+    await write("template/assets/hall-spine-handbook-123.webp", "spine");
+    await write("template/assets/hall-alcove-123.webp", "alcove");
+
+    const settings = await readSettings(project);
+    const hall = await readLibraryHall(project, settings, readLibrary);
+    await writeHallPages(
+      join(project, "template"),
+      join(project, "out"),
+      hall.manifest
+    );
+
+    expect(hall.assets.get("_background/bg/hall.webp")).toBeTruthy();
+    const html = await readFile(join(project, "out/index.html"), "utf8");
+    expect(html).toContain(
+      '<html lang="en" data-theme="handbook" data-surface="light" data-custom-bg="true">'
+    );
+    expect(html).toContain("Engineering Team");
+    expect(html).not.toContain(">Grimoire3D<");
+    expect(html).not.toContain("hall-alcove-123.webp");
+    expect(html).toContain("cover-handbook-plate-123.avif");
+    expect(html).toContain(
+      '--site-bg-image:url("./content/_background/bg/hall.webp")'
+    );
+  });
 });

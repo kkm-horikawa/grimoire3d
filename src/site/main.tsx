@@ -10,6 +10,8 @@ import {
   useState,
 } from "react";
 import { createRoot } from "react-dom/client";
+import { resolveTheme, resolveTone } from "../../cli/theme.js";
+import { applySiteAppearance } from "./appearance";
 import {
   BookTransition,
   type CoverOrigin,
@@ -25,9 +27,10 @@ import {
   readLocation,
   shelfHref,
 } from "./navigation";
-import { type Book, copy, type Library } from "./types";
+import { type Book, copyFor, type Library } from "./types";
 import "katex/dist/katex.min.css";
 import "./style.css";
+import "./handbook.css";
 
 const BookReader = lazy(() =>
   import("./BookReader").then(({ BookReader }) => ({ default: BookReader }))
@@ -81,7 +84,11 @@ function App({
     focus: "",
     shown: shelfBatchSize,
   });
-  const text = copy[library.locale];
+  const theme = resolveTheme(library.theme);
+  const text = copyFor(library.locale, resolveTone(theme, library.ui));
+  useEffect(() => {
+    applySiteAppearance(library);
+  }, [library]);
   const summary = route.book
     ? library.books.find((book) => book.id === route.book)
     : library.shelf
@@ -325,6 +332,10 @@ if (element) {
       ? (await import("./BookReader")).BookReader
       : undefined;
     document.documentElement.lang = data.library.locale;
+    applySiteAppearance(data.library);
+    const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+    const iconHref = icon?.getAttribute("href");
+    if (icon && iconHref?.startsWith("./")) icon.href = assetHref(iconHref);
     root.render(
       <App
         library={data.library}

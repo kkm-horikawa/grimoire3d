@@ -2,12 +2,16 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
+import { spineColorFor } from "../../cli/cover-options.js";
 import { type BindingColor, coverFor } from "./covers";
 import { type PreparedTurn, type TurnFace, turnFaces } from "./pageTurn";
 import { readFrame } from "./projection";
+import type { SurfaceMode, ThemeName } from "./types";
 
 interface BookSceneProps {
   binding: BindingColor;
+  theme?: ThemeName;
+  surface?: SurfaceMode;
   fittedRead: boolean;
   turn: PreparedTurn | null;
   onTurnDone: (turn: PreparedTurn) => void;
@@ -28,6 +32,10 @@ export interface BookProjection {
 type InkTexture = { value: THREE.Texture };
 type TurnTextures = Record<TurnFace, InkTexture>;
 const asset = new URL("../../assets/book/open.glb", import.meta.url).href;
+const handbookAsset = new URL(
+  "../../assets/book/open-handbook.glb",
+  import.meta.url
+).href;
 const sheetDepth = 3.88;
 const readPose = {
   position: [0, -3.78985, 24.21046],
@@ -157,7 +165,8 @@ function paperShadow(
   left: THREE.Mesh,
   underPage: THREE.Mesh,
   turnTextures: TurnTextures,
-  printTurning: { value: number }
+  printTurning: { value: number },
+  neutral = false
 ) {
   const positions = leaf.geometry.getAttribute("position");
   let maxX = -Infinity;
@@ -224,7 +233,7 @@ function paperShadow(
         float nearFold=smoothstep(-1.7,1.8,paperPosition.z);
         float contact=mix(.67,1.,nearFold);
         float shade=clamp(sheetShadow*coverage*contact,0.,1.);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.37,.18,.06),shade);
+        diffuseColor.rgb*=mix(vec3(1.),${neutral ? "vec3(.78,.80,.83)" : "vec3(.37,.18,.06)"},shade);
         // The paper curves over the binding, blocking fill on the other side too.
         float lean=smoothstep(0.,.25,abs(tip.x));
         float creaseWidth=mix(.3,1.33,nearFold)*mix(.3,1.,lean);
@@ -232,7 +241,7 @@ function paperShadow(
         float crease=mix(foldCoverage(-x,foldReach,creaseWidth),
           foldCoverage(x,foldReach,creaseWidth),rightSide);
         float occlusion=clamp(sheetShadow*crease*mix(.36,1.1,nearFold)*lean,0.,1.);
-        diffuseColor.rgb*=mix(vec3(1.),vec3(.31,.135,.045),occlusion);
+        diffuseColor.rgb*=mix(vec3(1.),${neutral ? "vec3(.72,.75,.79)" : "vec3(.31,.135,.045)"},occlusion);
         `
         );
     };
@@ -253,9 +262,12 @@ function mountBook(
   host: HTMLDivElement,
   initialFittedRead: boolean,
   binding: BindingColor,
+  theme: ThemeName,
+  surface: SurfaceMode,
   ready: (value: boolean) => void,
   turnDone: (turn: PreparedTurn) => void
 ) {
+  const isHandbook = theme === "handbook";
   const renderer = new THREE.WebGLRenderer({
     alpha: true,
     antialias: true,
@@ -307,10 +319,15 @@ function mountBook(
   }
   const camera = new THREE.PerspectiveCamera(30, 1, 0.1, 65);
   const ambient = new THREE.HemisphereLight(0xffffff, 0xb7b1b3, 2.05);
-  ambient.color.setRGB(1.035, 1.09, 1.125);
-  const key = new THREE.DirectionalLight(0xffffff, 1.4);
+  if (isHandbook) {
+    ambient.color.setRGB(1.0, 1.0, 1.0);
+    ambient.groundColor.setRGB(0.84, 0.85, 0.87);
+  } else {
+    ambient.color.setRGB(1.035, 1.09, 1.125);
+  }
+  const key = new THREE.DirectionalLight(0xffffff, isHandbook ? 1.25 : 1.4);
   key.position.set(-0.6, 8, 0.5);
-  const fill = new THREE.DirectionalLight(0xffffff, 0.42);
+  const fill = new THREE.DirectionalLight(0xffffff, isHandbook ? 0.36 : 0.42);
   fill.position.set(4, 4, 4);
   const ground = new THREE.Mesh(
     new THREE.PlaneGeometry(15, 12),
@@ -319,7 +336,15 @@ function mountBook(
       depthWrite: false,
       vertexShader: `varying vec2 local;
         void main(){ local=position.xy; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-      fragmentShader: `varying vec2 local;
+      fragmentShader: isHandbook
+        ? `varying vec2 local;
+        void main(){
+          vec2 d=abs(local-vec2(.015,-.075))-vec2(3.42,1.96);
+          float outside=length(max(d,0.))+min(max(d.x,d.y),0.);
+          float shadow=${surface === "dark" ? ".72" : ".42"}*exp(-max(outside,0.)*8.)+${surface === "dark" ? ".18" : ".09"}*exp(-max(outside,0.)*2.6);
+          gl_FragColor=vec4(vec3(.02,.04,.09),shadow);
+        }`
+        : `varying vec2 local;
         void main(){
           vec2 d=abs(local-vec2(.015,-.075))-vec2(3.42,1.96);
           float outside=length(max(d,0.))+min(max(d.x,d.y),0.);
@@ -513,7 +538,7 @@ function mountBook(
   canvas.addEventListener("webglcontextrestored", restoreCanvas);
   resize();
   new GLTFLoader().load(
-    asset,
+    isHandbook ? handbookAsset : asset,
     ({ scene: book }) => {
       if (disposed) return disposeModel(book);
       model = book;
@@ -528,6 +553,7 @@ function mountBook(
       const leftFrame = inkFrame(left, "inkFrontFrame");
       if (right.material instanceof THREE.MeshStandardMaterial) {
         const mat = right.material;
+        if (isHandbook && surface === "dark") mat.color.multiplyScalar(0.94);
         mat.onBeforeCompile = (shader) => {
           shader.uniforms.frontInk = turnTextures.front;
           shader.uniforms.backInk = turnTextures.back;
@@ -543,7 +569,7 @@ function mountBook(
                 if(gl_FrontFacing){
                   ink=texture2D(frontInk,frontFrame.xy/frontFrame.z*.5+.5);
                 }else{
-                  diffuseColor.rgb*=vec3(.73,.65,.54);
+                  diffuseColor.rgb*=${isHandbook ? "vec3(.92,.93,.95)" : "vec3(.73,.65,.54)"};
                   ink=texture2D(backInk,backFrame.xy/backFrame.z*.5+.5);
                 }
                 diffuseColor.rgb=mix(diffuseColor.rgb,ink.rgb,ink.a);
@@ -564,6 +590,28 @@ function mountBook(
         )
           return;
         const finish = node.material.name;
+        if (isHandbook) {
+          if (finish === "Handbook spine") {
+            node.material.color.set(spineColorFor(binding));
+          } else if (finish === "Handbook board") {
+            node.material.color.set(surface === "dark" ? "#94a3b8" : "#d9dee6");
+          } else if (finish === "Handbook paper" && surface === "dark") {
+            node.material.color.multiplyScalar(0.94);
+          } else if (finish === "Handbook edges") {
+            node.material.onBeforeCompile = (shader) => {
+              shader.fragmentShader = shader.fragmentShader.replace(
+                "#include <opaque_fragment>",
+                `
+                vec3 edgeNormal=inverseTransformDirection(normal,viewMatrix);
+                float endGrain=smoothstep(.44,.94,abs(edgeNormal.z));
+                outgoingLight*=mix(vec3(1.),vec3(.93,.94,.96),endGrain);
+                #include <opaque_fragment>`
+              );
+            };
+            node.material.customProgramCacheKey = () => "handbook-stack-edges";
+          }
+          return;
+        }
         if (finish === "Cut edges") {
           node.material.onBeforeCompile = (shader) => {
             shader.fragmentShader = shader.fragmentShader.replace(
@@ -626,7 +674,8 @@ function mountBook(
           left,
           below,
           turnTextures,
-          printTurning
+          printTurning,
+          isHandbook
         );
       }
       scene.add(book);
@@ -672,6 +721,8 @@ export default function BookScene(props: BookSceneProps) {
         host.current,
         latest.current.fittedRead,
         latest.current.binding,
+        props.theme ?? "grimoire",
+        props.surface ?? (props.theme === "handbook" ? "light" : "dark"),
         (ready) => latest.current.onReady(ready),
         (turn) => latest.current.onTurnDone(turn)
       );
@@ -682,7 +733,7 @@ export default function BookScene(props: BookSceneProps) {
       runtime.current?.dispose();
       runtime.current = null;
     };
-  }, []);
+  }, [props.surface, props.theme]);
   useLayoutEffect(() => {
     runtime.current?.setFittedRead(props.fittedRead);
   }, [props.fittedRead]);
