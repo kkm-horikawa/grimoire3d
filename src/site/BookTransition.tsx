@@ -2,11 +2,16 @@ import { type JSX, useLayoutEffect, useRef } from "react";
 import { BookCover } from "../../cli/book-cover.js";
 import { coverPerspective, spreadReveal } from "./bookHinge";
 import { coverFor } from "./covers";
+import type { CoverFit, ThemeName } from "./types";
 
 export interface CoverOrigin {
   id: string;
   title: string;
   cover?: string;
+  theme?: ThemeName;
+  code?: string;
+  fit?: CoverFit;
+  overlay?: boolean;
   artwork?: string;
   src: string;
   rect: DOMRect;
@@ -44,7 +49,11 @@ export function BookTransition({
   const inside = useRef<HTMLDivElement>(null);
   const title = useRef<HTMLSpanElement>(null);
   const { rect } = origin;
-  const { binding, opaqueBounds, style } = coverFor(origin.id, origin.cover);
+  const { binding, opaqueBounds, spineColor, style } = coverFor(
+    origin.id,
+    origin.cover,
+    origin.theme ?? "grimoire"
+  );
   const [x, y, width, height] = opaqueBounds;
   const coverLeft = (x / 600) * rect.width;
   const coverTop = (y / 760) * rect.height;
@@ -227,6 +236,11 @@ export function BookTransition({
                 src={origin.src}
                 artwork={origin.artwork}
                 titleRef={title}
+                theme={origin.theme}
+                code={origin.code}
+                fit={origin.fit}
+                overlay={origin.overlay}
+                spineColor={spineColor}
               />
             </div>
           </div>

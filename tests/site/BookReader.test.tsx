@@ -279,4 +279,36 @@ describe("BookReader PDF appendices", () => {
       container.querySelector(".reader-header .appendix-bookmark")
     ).toBeNull();
   });
+
+  it("uses resting-handbook art and docs navigation copy when theme is handbook", () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches:
+        query === "(prefers-reduced-motion: reduce)" ||
+        query === "(min-width: 700px)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+
+    const handbookBook = {
+      ...bookWithAppendices,
+      cover: "#1e3a5f",
+      appendices: undefined,
+    };
+    const { container } = render(
+      <BookReader
+        library={{
+          ...library,
+          theme: "handbook",
+          ui: { tone: "docs" },
+        }}
+        text={copy.en}
+        book={handbookBook}
+        pageId="index"
+        anchor={null}
+      />
+    );
+
+    const resting = container.querySelector<HTMLElement>(".book-resting");
+    expect(resting?.style.backgroundImage).toContain("resting-handbook");
+  });
 });

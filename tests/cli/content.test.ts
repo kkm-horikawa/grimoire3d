@@ -554,4 +554,123 @@ describe("Markdown in a project", () => {
       );
     }
   );
+
+  it("reads handbook theme settings, background presets, local background images, ui.tone, and footer.credit", async () => {
+    await write("assets/hero.webp", "bg-image");
+    await write(
+      "grimoire.yml",
+      [
+        "locale: en",
+        "title: Platform Docs",
+        "theme: handbook",
+        "background:",
+        "  preset: studio-light",
+        "  surface: dark",
+        "  readerImage: ./assets/hero.webp",
+        "ui:",
+        "  tone: docs",
+        "footer:",
+        "  label: Platform Team",
+        "  credit: false",
+      ].join("\n")
+    );
+    await write("docs/architecture/index.md", "# Architecture");
+
+    const settings = await readSettings(project);
+    expect(settings).toMatchObject({
+      theme: "handbook",
+      background: {
+        preset: "studio-light",
+        surface: "dark",
+        readerImage: "./assets/hero.webp",
+      },
+      ui: { tone: "docs" },
+      footer: { label: "Platform Team", credit: false },
+    });
+
+    const library = await readLibrary(project, settings);
+    expect(library.manifest.theme).toBe("handbook");
+    expect(library.manifest.background).toEqual({
+      preset: "studio-light",
+      surface: "dark",
+      readerImage: "./content/_background/assets/hero.webp",
+    });
+    expect(library.assets.get("_background/assets/hero.webp")).toBeTruthy();
+  });
+
+  it("allows footer.credit: false without footer.label and rejects unsafe background configs", async () => {
+    await write("docs/guide/index.md", "# Guide");
+    await write("grimoire.yml", "footer:\n  credit: false\n");
+    const creditOnly = await readSettings(project);
+    expect(creditOnly.footer).toEqual({ credit: false });
+
+    await write("grimoire.yml", "background:\n  color: 'red;position:fixed'\n");
+    await expect(readSettings(project)).rejects.toThrow(
+      "background.color must be a valid CSS color"
+    );
+
+    await write("grimoire.yml", "background:\n  image: ../../outside.webp\n");
+    const traversalSettings = await readSettings(project);
+    await expect(readLibrary(project, traversalSettings)).rejects.toThrow(
+      "must be a readable local image inside the project directory"
+    );
+  });
+
+  it("parses structured cover metadata with hex color, code badge, fit, and overlay", async () => {
+    await write("docs/specs/assets/cover.webp", "cover-bytes");
+    await write(
+      "docs/specs/index.md",
+      [
+        "---",
+        "cover:",
+        '  color: "#1e3a5f"',
+        "  code: ADR-01",
+        "  image: ./assets/cover.webp",
+        "  fit: full",
+        "  overlay: false",
+        "---",
+        "# System Specs",
+      ].join("\n")
+    );
+    await write(
+      "docs/runbooks/index.md",
+      [
+        "---",
+        "cover:",
+        "  color: slate",
+        "  code: OPS",
+        "  fit: panel",
+        "---",
+        "# Operations Runbook",
+      ].join("\n")
+    );
+
+    const library = await readLibrary(project, {
+      locale: "en",
+      theme: "handbook",
+    });
+    expect(library.manifest.books).toEqual([
+      {
+        id: "runbooks",
+        title: "Operations Runbook",
+        cover: "slate",
+        coverCode: "OPS",
+        coverFit: "panel",
+        category: undefined,
+        date: undefined,
+        coverImage: undefined,
+      },
+      {
+        id: "specs",
+        title: "System Specs",
+        cover: "#1e3a5f",
+        coverCode: "ADR-01",
+        coverFit: "full",
+        coverOverlay: false,
+        category: undefined,
+        date: undefined,
+        coverImage: "./content/specs/assets/cover.webp",
+      },
+    ]);
+  });
 });

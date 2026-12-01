@@ -10,9 +10,19 @@ import {
   sep,
 } from "node:path";
 import { parse } from "yaml";
+import { resolveBackgroundAssets } from "./background-assets.js";
 import { coverOptions } from "./cover-options.js";
 import { isSafeHref, parseShelvesConfig } from "./hall.js";
 import { readMarkdown } from "./markdown.js";
+import {
+  BACKGROUND_PRESETS,
+  COVER_FITS,
+  isHexColor,
+  isSafeCssColor,
+  SURFACE_MODES,
+  THEME_NAMES,
+  UI_TONES,
+} from "./theme.js";
 
 const rootId = "_root";
 const languages = new Set(["en", "ja"]);
@@ -128,6 +138,56 @@ function readPublicationDate(index) {
   );
 }
 
+function parseCoverMetadata(raw, path) {
+  if (raw === undefined) return {};
+  if (typeof raw === "string") {
+    if (Object.hasOwn(coverOptions, raw)) return { color: raw };
+    if (isHexColor(raw)) return { color: raw.toLowerCase() };
+    throw new Error(
+      `${path}: cover "${raw}" must be one of ${Object.keys(coverOptions).join(", ")}, or a hex color.`
+    );
+  }
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error(`${path}: cover must be a color name or object.`);
+  }
+  const { color, code, image, fit, overlay } = raw;
+  let parsedColor;
+  if (color !== undefined) {
+    if (typeof color !== "string" || !color.trim()) {
+      throw new Error(`${path}: cover.color must be a non-empty string.`);
+    }
+    const trimmedColor = color.trim();
+    if (Object.hasOwn(coverOptions, trimmedColor)) parsedColor = trimmedColor;
+    else if (isHexColor(trimmedColor)) parsedColor = trimmedColor.toLowerCase();
+    else {
+      throw new Error(
+        `${path}: cover.color "${trimmedColor}" must be one of ${Object.keys(coverOptions).join(", ")}, or a hex color.`
+      );
+    }
+  }
+  if (code !== undefined && typeof code !== "string") {
+    throw new Error(`${path}: cover.code must be text.`);
+  }
+  if (image !== undefined && (typeof image !== "string" || !image.trim())) {
+    throw new Error(`${path}: cover.image must be a non-empty image path.`);
+  }
+  if (fit !== undefined && !COVER_FITS.includes(fit)) {
+    throw new Error(
+      `${path}: cover.fit must be one of ${COVER_FITS.join(", ")}.`
+    );
+  }
+  if (overlay !== undefined && typeof overlay !== "boolean") {
+    throw new Error(`${path}: cover.overlay must be true or false.`);
+  }
+  return {
+    color: parsedColor,
+    code: code?.trim() || undefined,
+    image: image?.trim(),
+    fit,
+    overlay,
+  };
+}
+
 function describeBook(pages, folder, fallback, configuredTitle) {
   const index = pages.find(
     (page) =>
@@ -147,12 +207,13 @@ function describeBook(pages, folder, fallback, configuredTitle) {
     configuredTitle ||
     readme?.firstHeading ||
     fallback;
-  const cover = index?.metadata.cover;
-  if (cover && !Object.hasOwn(coverOptions, cover)) {
-    throw new Error(
-      `${index.path}: cover "${cover}" must be one of ${Object.keys(coverOptions).join(", ")}.`
-    );
-  }
+  const parsedCover = parseCoverMetadata(
+    index?.metadata.cover,
+    index?.path ?? "index.md"
+  );
+  const cover = parsedCover.color;
+  const coverImageValue = parsedCover.image ?? index?.metadata.coverImage;
+  const coverFit = parsedCover.fit ?? (parsedCover.image ? "full" : undefined);
   const groups = new Map(
     pages
       .filter((page) => /\/index\.md$/i.test(page.path))
@@ -162,11 +223,14 @@ function describeBook(pages, folder, fallback, configuredTitle) {
     id,
     title,
     cover,
+    coverCode: parsedCover.code,
+    coverFit,
+    coverOverlay: parsedCover.overlay,
     category: index?.metadata.category,
     date: readPublicationDate(index),
-    coverImage: index?.metadata.coverImage && {
+    coverImage: coverImageValue && {
       path: index.path,
-      value: index.metadata.coverImage,
+      value: coverImageValue,
     },
     appendices:
       index?.metadata.appendices !== undefined
@@ -242,6 +306,9 @@ export async function readSettings(cwd) {
     footer,
     headFile,
     shelves,
+    theme,
+    background,
+    ui,
   } = settings;
   if (
     typeof settings !== "object" ||
@@ -283,11 +350,79 @@ export async function readSettings(cwd) {
     socialImage,
     author,
     magicMode,
+    theme: readTheme(theme),
+    background: readBackground(background),
+    ui: readUi(ui),
     footer: readFooter(footer),
     headFile,
     siteUrl: siteUrl && normalizeSiteUrl(siteUrl),
     shelves: parseShelvesConfig(shelves),
   };
+}
+
+function readTheme(theme) {
+  if (theme === undefined) return undefined;
+  if (typeof theme !== "string" || !THEME_NAMES.includes(theme)) {
+    throw new Error(
+      `grimoire.yml: theme must be one of ${THEME_NAMES.join(", ")}.`
+    );
+  }
+  return theme;
+}
+
+function readUi(ui) {
+  if (ui === undefined) return undefined;
+  if (!ui || typeof ui !== "object" || Array.isArray(ui)) {
+    throw new Error("grimoire.yml: ui must be an object.");
+  }
+  const { tone } = ui;
+  if (tone !== undefined && !UI_TONES.includes(tone)) {
+    throw new Error(
+      `grimoire.yml: ui.tone must be one of ${UI_TONES.join(", ")}.`
+    );
+  }
+  return tone !== undefined ? { tone } : undefined;
+}
+
+function readBackground(raw) {
+  if (raw === undefined) return undefined;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    throw new Error("grimoire.yml: background must be an object.");
+  }
+  const { preset, surface, color, image, shelfImage, readerImage } = raw;
+  if (preset !== undefined && !Object.hasOwn(BACKGROUND_PRESETS, preset)) {
+    throw new Error(
+      `grimoire.yml: background.preset must be one of ${Object.keys(BACKGROUND_PRESETS).join(", ")}.`
+    );
+  }
+  if (surface !== undefined && !SURFACE_MODES.includes(surface)) {
+    throw new Error(
+      `grimoire.yml: background.surface must be one of ${SURFACE_MODES.join(", ")}.`
+    );
+  }
+  if (color !== undefined && !isSafeCssColor(color)) {
+    throw new Error(
+      "grimoire.yml: background.color must be a valid CSS color."
+    );
+  }
+  const normalized = {};
+  if (preset !== undefined) normalized.preset = preset;
+  if (surface !== undefined) normalized.surface = surface;
+  if (color !== undefined) normalized.color = color.trim();
+  for (const [key, value] of [
+    ["image", image],
+    ["shelfImage", shelfImage],
+    ["readerImage", readerImage],
+  ]) {
+    if (value === undefined) continue;
+    if (typeof value !== "string" || !value.trim() || /[\r\n\0]/.test(value)) {
+      throw new Error(
+        `grimoire.yml: background.${key} must be non-empty text.`
+      );
+    }
+    normalized[key] = value.trim();
+  }
+  return Object.keys(normalized).length ? normalized : undefined;
 }
 
 function absoluteWebUrl(value) {
@@ -305,18 +440,34 @@ function absoluteWebUrl(value) {
 
 function readFooter(footer) {
   if (footer === undefined) return undefined;
-  if (typeof footer?.label !== "string" || !footer.label.trim()) {
+  if (!footer || typeof footer !== "object" || Array.isArray(footer)) {
+    throw new Error("grimoire.yml: footer must be an object.");
+  }
+  const { label, url, credit } = footer;
+  if (credit !== undefined && typeof credit !== "boolean") {
+    throw new Error("grimoire.yml: footer.credit must be true or false.");
+  }
+  if (label !== undefined && (typeof label !== "string" || !label.trim())) {
     throw new Error("grimoire.yml: footer.label must be non-empty text.");
   }
-  const { label, url } = footer;
-  if (url === undefined) return { label: label.trim() };
-  if (typeof url === "string" && isSafeHref(url)) {
-    const absolute = absoluteWebUrl(url);
-    return { label: label.trim(), url: absolute ? absolute.href : url.trim() };
+  if (label === undefined && credit !== false) {
+    throw new Error("grimoire.yml: footer.label must be non-empty text.");
   }
-  throw new Error(
-    "grimoire.yml: footer.url must be an HTTP(S) URL or a relative path."
-  );
+  let safeUrl;
+  if (url !== undefined) {
+    if (typeof url !== "string" || !isSafeHref(url)) {
+      throw new Error(
+        "grimoire.yml: footer.url must be an HTTP(S) URL or a relative path."
+      );
+    }
+    const absolute = absoluteWebUrl(url);
+    safeUrl = absolute ? absolute.href : url.trim();
+  }
+  return {
+    ...(label !== undefined ? { label: label.trim() } : {}),
+    ...(safeUrl !== undefined ? { url: safeUrl } : {}),
+    ...(credit !== undefined ? { credit } : {}),
+  };
 }
 
 function normalizeSiteUrl(value) {
@@ -510,6 +661,12 @@ export async function readLibrary(
     );
     return image || undefined;
   }
+  const resolvedBackground = await resolveBackgroundAssets(
+    cwd,
+    docs,
+    settings.background,
+    assets
+  );
   const socialImage = await socialAsset(settings.socialImage, "index.md");
   const summaries = [];
   const publishedBooks = [];
@@ -519,6 +676,9 @@ export async function readLibrary(
     id,
     title,
     cover,
+    coverCode,
+    coverFit,
+    coverOverlay,
     category,
     date,
     coverImage,
@@ -549,7 +709,17 @@ export async function readLibrary(
       docs,
       assets
     );
-    summaries.push({ id, title, cover, category, date, coverImage: artwork });
+    summaries.push({
+      id,
+      title,
+      cover,
+      ...(coverCode !== undefined ? { coverCode } : {}),
+      ...(coverFit !== undefined ? { coverFit } : {}),
+      ...(coverOverlay !== undefined ? { coverOverlay } : {}),
+      category,
+      date,
+      coverImage: artwork,
+    });
     searchBooks.push({
       id,
       title,
@@ -625,6 +795,9 @@ export async function readLibrary(
       socialImage,
       author: settings.author,
       magicMode: settings.magicMode,
+      ...(settings.theme ? { theme: settings.theme } : {}),
+      ...(resolvedBackground ? { background: resolvedBackground } : {}),
+      ...(settings.ui ? { ui: settings.ui } : {}),
       footer: settings.footer,
       books: summaries,
     },

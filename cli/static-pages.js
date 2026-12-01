@@ -4,11 +4,17 @@ import { createElement as element } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import Markdown, { defaultUrlTransform } from "react-markdown";
 import { BookCover } from "./book-cover.js";
-import { coverOptions, selectCover } from "./cover-options.js";
+import { coverOptions, selectCover, spineColorFor } from "./cover-options.js";
 import { LibraryFooter } from "./library-footer.js";
 import { markdownOptions, rehypePlugins, remarkPlugins } from "./markup.js";
 import { readerPath, readLegacyRoute } from "./routes.js";
 import { ShelfPlate, shelfGroups } from "./shelf-groups.js";
+import {
+  appearanceStyleTag,
+  resolveTheme,
+  resolveTone,
+  themeHtmlAttributes,
+} from "./theme.js";
 import { videoEmbed } from "./video-url.js";
 
 function escapeHtml(value) {
@@ -192,8 +198,9 @@ function initialBookMarkup(book, chapter, locale) {
 }
 
 function replaceShell(template, site, head, prefix, body, reader, headMarkup) {
+  const appearance = appearanceStyleTag(site, prefix);
   const html = template
-    .replace('<html lang="en">', `<html lang="${site.locale}">`)
+    .replace('<html lang="en">', `<html ${themeHtmlAttributes(site)}>`)
     .replace(
       /<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/,
       (_, source) =>
@@ -208,7 +215,8 @@ function replaceShell(template, site, head, prefix, body, reader, headMarkup) {
     )
     .replace(
       /<title>[^<]*<\/title>/,
-      () => `<title>${escapeHtml(head.title)}</title>\n${head.metadata}`
+      () =>
+        `<title>${escapeHtml(head.title)}</title>\n${head.metadata}${appearance ? `\n${appearance}` : ""}`
     )
     .replace('<div id="root"></div>', () => `<div id="root">${body}</div>`);
   return headMarkup
@@ -267,6 +275,8 @@ function assetNamed(assets, prefix, name, ext = ".avif") {
 }
 
 function staticShelf(site, prefix, assets, label) {
+  const theme = resolveTheme(site.theme);
+  const tone = resolveTone(theme, site.ui);
   const categorized = site.books.some((book) => book.category);
   const ordered = categorized
     ? shelfGroups(site.books).flatMap((group) => group.books)
@@ -281,32 +291,64 @@ function staticShelf(site, prefix, assets, label) {
     !site.books.some((book) => book.category || book.date)
       ? '<div class="library-tools library-tools-reserve" aria-hidden="true"></div>'
       : "";
-  const button = site.locale === "ja" ? "目録" : "Index";
+  const button =
+    tone === "docs"
+      ? site.locale === "ja"
+        ? "リスト"
+        : "List"
+      : site.locale === "ja"
+        ? "目録"
+        : "Index";
+  const otherLabel =
+    tone === "docs"
+      ? site.locale === "ja"
+        ? "その他のドキュメント"
+        : "Other documents"
+      : site.locale === "ja"
+        ? "その他の本"
+        : "Other books";
   const titleStyle = (finish) =>
     finish.lettering
       ? `--cover-lettering:${finish.lettering};--cover-title-shadow:0 1px 1px #fbe9c6b0;`
       : "";
   function coverMarkup(book) {
-    const finish = coverOptions[selectCover(book.id, book.cover)];
-    const cover = assets.find(
-      (file) =>
-        file.startsWith(`cover-${finish.base}-`) &&
-        !file.startsWith(`cover-${finish.base}-mobile-`) &&
-        file.endsWith(".avif")
+    const binding = selectCover(book.id, book.cover, theme);
+    const finish = coverOptions[binding] ?? coverOptions.red;
+    const isHandbook = theme === "handbook";
+    const cover = assets.find((file) =>
+      isHandbook
+        ? file.startsWith("cover-handbook-plate-") &&
+          !file.startsWith("cover-handbook-plate-mobile-") &&
+          file.endsWith(".avif")
+        : file.startsWith(`cover-${finish.base}-`) &&
+          !file.startsWith(`cover-${finish.base}-mobile-`) &&
+          file.endsWith(".avif")
     );
     const mobileCover = assetNamed(
       assets,
       prefix,
-      `cover-${finish.base}-mobile`
+      isHandbook ? "cover-handbook-plate-mobile" : `cover-${finish.base}-mobile`
     );
-    const style = `--cover-filter:${finish.filter};${titleStyle(finish)}`;
+    const spineColor = isHandbook ? spineColorFor(binding) : undefined;
+    const style = isHandbook
+      ? `--cover-spine:${spineColor};`
+      : `--cover-filter:${finish.filter};${titleStyle(finish)}`;
     const face = renderToStaticMarkup(
       element(BookCover, {
         title: book.title,
         src: cover && `${prefix}assets/${cover}`,
         compact: mobileCover,
-        artwork: book.coverImage && prefix + book.coverImage.slice(2),
+        artwork:
+          book.coverImage &&
+          (book.coverImage.startsWith("./")
+            ? prefix + book.coverImage.slice(2)
+            : book.coverImage),
         loading: books.indexOf(book) < 3 ? "eager" : "lazy",
+        theme,
+        code: book.coverCode,
+        fit: book.coverFit,
+        overlay: book.coverOverlay,
+        spineColor,
       })
     );
     return `<div class="shelf-cell"><a class="volume" href="${prefix + escapeHtml(readerPath(book.id))}" aria-label="${escapeHtml(book.title)}" style="${style}">${face}</a></div>`;
@@ -316,9 +358,7 @@ function staticShelf(site, prefix, assets, label) {
   const contents = categorized
     ? shelfGroups(books)
         .map((group) => {
-          const category =
-            group.category ??
-            (site.locale === "ja" ? "その他の本" : "Other books");
+          const category = group.category ?? otherLabel;
           return `<section class="category-shelf shelf-grid" aria-label="${escapeHtml(category)}">${renderToStaticMarkup(element(ShelfPlate, { category }))}${group.books.map(coverMarkup).join("")}</section>`;
         })
         .join("")
@@ -327,11 +367,12 @@ function staticShelf(site, prefix, assets, label) {
   <div class="library-heading${site.books.length > 6 ? " library-heading-sticky" : ""}"><h1>${label}</h1>${reserveSearch}</div>
   <div class="shelf ${categorized ? "shelf-categorized" : "resting-shelf"}">${contents}</div>
   ${site.books.length > 12 ? `<details><summary>${button}</summary>${linkList(site.books.map((book) => ({ title: book.title, href: prefix + readerPath(book.id) })))}</details>` : ""}
-  ${renderToStaticMarkup(element(LibraryFooter, { publisher: site.footer }))}
+  ${renderToStaticMarkup(element(LibraryFooter, { publisher: site.footer })) ?? ""}
   </main>`;
 }
 
 function staticChapter({ site, book, page, prefix, assets, libraryLabel }) {
+  const theme = resolveTheme(site.theme);
   const index = Math.max(
     0,
     book.pages.findIndex((sheet) => sheet.id === page.chapter)
@@ -341,10 +382,15 @@ function staticChapter({ site, book, page, prefix, assets, libraryLabel }) {
   const paired = neighbor?.id !== page.chapter ? neighbor : undefined;
   const finish = selectCover(
     book.id,
-    book.cover ?? (!site.shelf ? "red" : undefined)
+    book.cover ?? (!site.shelf && theme === "grimoire" ? "red" : undefined),
+    theme
   );
-  const option = coverOptions[finish];
-  const background = assetNamed(assets, prefix, `resting-${finish}`);
+  const option = coverOptions[finish] ?? coverOptions.red;
+  const background = assetNamed(
+    assets,
+    prefix,
+    theme === "handbook" ? "resting-handbook" : `resting-${finish}`
+  );
   const label = site.locale === "ja" ? "目次" : "Contents";
   const magic = site.locale === "ja" ? "超魔導" : "Spell mode";
   function linkTo(targetIndex, symbol, alt) {
@@ -362,13 +408,17 @@ function staticChapter({ site, book, page, prefix, assets, libraryLabel }) {
       ? `<a class="turn-button" href="${escapeHtml(path)}" aria-label="${alt}">${symbol}</a>`
       : `<button class="turn-button" disabled aria-label="${alt}">${symbol}</button>`;
   }
+  const stageStyle =
+    theme === "handbook"
+      ? `--cover-spine:${spineColorFor(finish)};`
+      : `--leather-edge:${option.edge};--leather-filter:${option.mobile}`;
   return `<main class="reader static-reader">
     <header class="reader-header"${site.magicMode ? ' data-magic-control="true"' : ""}>
       <a class="brand" href="${prefix}">${libraryLabel}</a>
       ${site.magicMode ? `<span data-fallback-magic>${magic}</span>` : ""}
       <a class="contents-button" href="${prefix + escapeHtml(readerPath(book.id))}">${label}</a>
     </header>
-    <div class="reader-stage" data-frame="reading" data-binding="${finish}" style="--leather-edge:${option.edge};--leather-filter:${option.mobile}">
+    <div class="reader-stage" data-frame="reading" data-binding="${escapeHtml(finish)}" style="${stageStyle}">
       <div class="book-fallback" data-initial-book="${escapeHtml(book.id)}" aria-hidden="true">${background ? `<div class="book-resting" style="background-image:url('${background}')"></div>` : ""}</div>
       <div class="book-sheet book-sheet--right${left ? " static-main-left" : ""}">
         <article class="page-text">${page.hasTitle ? "" : `<h1>${escapeHtml(page.title)}</h1>`}${markdownContent(page, site.locale, prefix)}</article>
@@ -398,7 +448,16 @@ export async function writeStaticPages(
     throw error;
   });
   const reader = assets.find((name) => /^BookReader-.*\.js$/.test(name));
-  const libraryLabel = site.locale === "ja" ? "書架" : "Library";
+  const theme = resolveTheme(site.theme);
+  const tone = resolveTone(theme, site.ui);
+  const libraryLabel =
+    tone === "docs"
+      ? site.locale === "ja"
+        ? "ドキュメント一覧"
+        : "Documents"
+      : site.locale === "ja"
+        ? "書架"
+        : "Library";
   const urls = [];
   const chapters = new Map();
   for (const page of library.documents) {
@@ -423,24 +482,33 @@ export async function writeStaticPages(
     if (book) {
       const cover = selectCover(
         book.id,
-        book.cover ?? (!site.shelf ? "red" : undefined)
+        book.cover ?? (!site.shelf && theme === "grimoire" ? "red" : undefined),
+        theme
       );
-      const resting = assets.find(
-        (name) => name.startsWith(`resting-${cover}-`) && name.endsWith(".avif")
-      );
-      if (resting)
-        head.metadata += `
+      if (theme === "handbook") {
+        const resting = assetNamed(assets, prefix, "resting-handbook");
+        if (resting)
+          head.metadata += `
+<link rel="preload" as="image" data-first-art fetchpriority="high" media="(min-width: 700px)" href="${resting}">`;
+      } else {
+        const resting = assets.find(
+          (name) =>
+            name.startsWith(`resting-${cover}-`) && name.endsWith(".avif")
+        );
+        if (resting)
+          head.metadata += `
 <link rel="preload" as="image" data-first-art fetchpriority="high" media="(min-width: 700px)" href="${prefix}assets/${resting}">`;
-      const mobilePaper = assetNamed(assets, prefix, "mobile-paper");
-      const smallPaper = assetNamed(assets, prefix, "mobile-paper-sm");
-      if (mobilePaper)
-        head.metadata += `
+        const mobilePaper = assetNamed(assets, prefix, "mobile-paper");
+        const smallPaper = assetNamed(assets, prefix, "mobile-paper-sm");
+        if (mobilePaper)
+          head.metadata += `
 <link rel="preload" as="image" data-first-art fetchpriority="high" media="(481px <= width < 700px)" href="${mobilePaper}">`;
-      if (smallPaper)
-        head.metadata += `
+        if (smallPaper)
+          head.metadata += `
 <link rel="preload" as="image" data-first-art fetchpriority="high" media="(max-width: 480px)" href="${smallPaper}">`;
+      }
     }
-    if (!segments.length && site.shelf) {
+    if (!segments.length && site.shelf && theme !== "handbook") {
       const alcove = assetNamed(assets, prefix, "alcove");
       if (alcove)
         head.metadata += `

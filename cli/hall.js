@@ -2,8 +2,17 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createElement as element } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { coverOptions, selectCover } from "./cover-options.js";
+import { resolveBackgroundAssets } from "./background-assets.js";
+import { BookCover } from "./book-cover.js";
+import { coverOptions, selectCover, spineColorFor } from "./cover-options.js";
 import { LibraryFooter } from "./library-footer.js";
+import {
+  appearanceStyleTag,
+  isHexColor,
+  resolveTheme,
+  resolveTone,
+  themeHtmlAttributes,
+} from "./theme.js";
 
 const RESERVED_IDS = new Set(["assets", "books", "content", "read", "search"]);
 const SHELF_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
@@ -113,9 +122,13 @@ export function parseShelvesConfig(raw) {
             `grimoire.yml: shelves[${index}].books[${bookIndex}].title must be non-empty text.`
           );
         }
-        if (cover !== undefined && !Object.hasOwn(coverOptions, cover)) {
+        if (
+          cover !== undefined &&
+          !Object.hasOwn(coverOptions, cover) &&
+          !isHexColor(cover)
+        ) {
           throw new Error(
-            `grimoire.yml: shelves[${index}].books[${bookIndex}].cover "${String(cover)}" must be one of ${Object.keys(coverOptions).join(", ")}.`
+            `grimoire.yml: shelves[${index}].books[${bookIndex}].cover "${String(cover)}" must be one of ${Object.keys(coverOptions).join(", ")}, or a hex color.`
           );
         }
         return {
@@ -144,24 +157,46 @@ export function parseShelvesConfig(raw) {
  * @param {{ id: string, title: string, books?: { id: string, title: string, cover?: string }[] }} shelf
  * @param {{ manifest: { books: { id: string, title: string, cover?: string }[] } } | undefined} childLibrary
  */
-export function resolveShelfPreviews(shelf, childLibrary) {
+export function resolveShelfPreviews(shelf, childLibrary, theme) {
   const source = shelf.books?.length
     ? shelf.books
     : childLibrary?.manifest.books.length
       ? childLibrary.manifest.books.slice(0, 3)
       : [{ id: shelf.id, title: shelf.title }];
+  const fromChild =
+    !shelf.books?.length && Boolean(childLibrary?.manifest.books.length);
   return source.slice(0, 3).map((book) => ({
     id: book.id,
     title: book.title,
-    cover: selectCover(book.id, book.cover),
+    cover: selectCover(book.id, book.cover, theme),
+    ...(book.coverCode !== undefined ? { coverCode: book.coverCode } : {}),
+    ...(book.coverFit !== undefined ? { coverFit: book.coverFit } : {}),
+    ...(book.coverOverlay !== undefined
+      ? { coverOverlay: book.coverOverlay }
+      : {}),
+    ...(book.coverImage !== undefined
+      ? {
+          coverImage:
+            fromChild && book.coverImage.startsWith("./content/")
+              ? `./${encodeURIComponent(shelf.id)}/${book.coverImage.slice(2)}`
+              : book.coverImage,
+        }
+      : {}),
   }));
 }
 
-function defaultHallTitle(locale) {
+function defaultHallTitle(locale, tone) {
+  if (tone === "docs")
+    return locale === "ja" ? "コレクション一覧" : "Collections";
   return locale === "ja" ? "書庫" : "Library Hall";
 }
 
-function defaultHallDescription(locale) {
+function defaultHallDescription(locale, tone) {
+  if (tone === "docs") {
+    return locale === "ja"
+      ? "閲覧するコレクションを選んでください"
+      : "Choose a collection to explore";
+  }
   return locale === "ja"
     ? "読む書架を選んでください"
     : "Choose a bookshelf to explore";
@@ -179,10 +214,19 @@ function defaultHallBackLabel(locale, hallTitle) {
  */
 export async function readLibraryHall(cwd, settings, loadLibrary) {
   const locale = settings.locale ?? "en";
-  const hallTitle = settings.title?.trim() || defaultHallTitle(locale);
+  const theme = settings.theme;
+  const tone = resolveTone(theme, settings.ui);
+  const hallTitle = settings.title?.trim() || defaultHallTitle(locale, tone);
   const hallDescription =
-    settings.description?.trim() ?? defaultHallDescription(locale);
+    settings.description?.trim() ?? defaultHallDescription(locale, tone);
   const children = new Map();
+  const hallAssets = new Map();
+  const resolvedBackground = await resolveBackgroundAssets(
+    cwd,
+    undefined,
+    settings.background,
+    hallAssets
+  );
   const issues = [];
   const shelves = [];
 
@@ -200,9 +244,15 @@ export async function readLibraryHall(cwd, settings, loadLibrary) {
         socialImage: settings.socialImage,
         author: settings.author,
         magicMode: settings.magicMode,
+        ...(theme ? { theme } : {}),
+        ...(settings.background ? { background: settings.background } : {}),
+        ...(settings.ui ? { ui: settings.ui } : {}),
         footer: {
           label: defaultHallBackLabel(locale, hallTitle),
           url: "../",
+          ...(settings.footer?.credit !== undefined
+            ? { credit: settings.footer.credit }
+            : {}),
         },
         headFile: settings.headFile,
       };
@@ -217,7 +267,7 @@ export async function readLibraryHall(cwd, settings, loadLibrary) {
       title: shelf.title,
       description: shelf.description,
       href: shelf.href,
-      books: resolveShelfPreviews(shelf, childLibrary),
+      books: resolveShelfPreviews(shelf, childLibrary, theme),
     });
   }
 
@@ -228,10 +278,14 @@ export async function readLibraryHall(cwd, settings, loadLibrary) {
       description: hallDescription,
       siteUrl: settings.siteUrl,
       author: settings.author,
+      ...(theme ? { theme } : {}),
+      ...(resolvedBackground ? { background: resolvedBackground } : {}),
+      ...(settings.ui ? { ui: settings.ui } : {}),
       footer: settings.footer,
       shelves,
     },
     children,
+    assets: hallAssets,
     issues,
   };
 }
@@ -275,9 +329,42 @@ function startAfterArtwork(entry) {
     </script>`;
 }
 
-function staticBookPreview(book, index, count, assets, prefix) {
-  const binding = selectCover(book.id, book.cover);
+function staticBookPreview(book, index, count, assets, prefix, theme) {
+  const isHandbook = theme === "handbook";
+  const binding = selectCover(book.id, book.cover, theme);
   const option = coverOptions[binding] ?? coverOptions.red;
+  if (isHandbook) {
+    const spineColor = spineColorFor(binding);
+    const coverSrc = findAsset(assets, prefix, "cover-handbook-plate", ".avif");
+    const compactSrc =
+      findAsset(assets, prefix, "cover-handbook-plate-mobile", ".avif") ||
+      coverSrc;
+    const spineSrc = findAsset(assets, prefix, "hall-spine-handbook", ".webp");
+    const artwork =
+      book.coverImage &&
+      (book.coverImage.startsWith("./")
+        ? `${prefix}${book.coverImage.slice(2)}`
+        : book.coverImage);
+    const faceHtml = renderToStaticMarkup(
+      element(BookCover, {
+        title: book.title,
+        src: coverSrc,
+        compact: compactSrc,
+        artwork,
+        loading: "lazy",
+        theme: "handbook",
+        code: book.coverCode,
+        fit: book.coverFit,
+        overlay: book.coverOverlay,
+        spineColor,
+      })
+    );
+    const spineOnly = count > 1;
+    return `<span class="hall-book${spineOnly ? " hall-book--stack" : " hall-book--solo"}" data-cover="${escapeHtml(binding)}" data-base="${escapeHtml(option.base)}" data-index="${index}" style="--cover-spine:${spineColor};" aria-hidden="true">
+      <span class="hall-book-spine">${spineSrc ? `<img src="${escapeHtml(spineSrc)}" width="120" height="452" alt="" loading="lazy" decoding="async">` : ""}</span>
+      <span class="hall-book-face">${faceHtml}</span>
+    </span>`;
+  }
   const coverSrc = findAsset(assets, prefix, `cover-${option.base}`, ".avif");
   const compactSrc =
     findAsset(assets, prefix, `cover-${option.base}-mobile`, ".avif") ||
@@ -297,22 +384,31 @@ function staticBookPreview(book, index, count, assets, prefix) {
 }
 
 function staticHallBody(manifest, assets, prefix) {
+  const theme = resolveTheme(manifest.theme);
+  const tone = resolveTone(theme, manifest.ui);
   const emptyCopy =
-    manifest.locale === "ja"
-      ? "表示できる書架がありません。"
-      : "No bookshelves are available.";
-  const desktopAlcove = findAsset(assets, prefix, "hall-alcove", ".webp");
-  const mobileAlcove =
-    findAsset(assets, prefix, "hall-alcove-mobile", ".webp") || desktopAlcove;
-  const smallMobileAlcove = findAsset(
-    assets,
-    prefix,
-    "hall-alcove-mobile-sm",
-    ".webp"
-  );
+    tone === "docs"
+      ? manifest.locale === "ja"
+        ? "表示できるコレクションがありません。"
+        : "No collections are available."
+      : manifest.locale === "ja"
+        ? "表示できる書架がありません。"
+        : "No bookshelves are available.";
+  const isHandbook = theme === "handbook";
+  const desktopAlcove = isHandbook
+    ? ""
+    : findAsset(assets, prefix, "hall-alcove", ".webp");
+  const mobileAlcove = isHandbook
+    ? ""
+    : findAsset(assets, prefix, "hall-alcove-mobile", ".webp") || desktopAlcove;
+  const smallMobileAlcove = isHandbook
+    ? ""
+    : findAsset(assets, prefix, "hall-alcove-mobile-sm", ".webp");
   const alcovePicture = desktopAlcove
     ? `<picture class="hall-alcove-frame">${smallMobileAlcove ? `<source media="(max-width: 480px)" srcset="${escapeHtml(smallMobileAlcove)}" width="440" height="239">` : ""}${mobileAlcove ? `<source media="(max-width: 699px)" srcset="${escapeHtml(mobileAlcove)}" width="760" height="413">` : ""}<img class="hall-alcove-art" src="${escapeHtml(desktopAlcove)}" width="640" height="717" alt="" fetchpriority="high" decoding="async"></picture>`
     : "";
+  const brandTitle =
+    tone === "docs" ? manifest.footer?.label || manifest.title : "Grimoire3D";
   const cards = manifest.shelves.length
     ? `<div class="hall-grid">${manifest.shelves
         .map((shelf) => {
@@ -321,7 +417,7 @@ function staticHallBody(manifest, assets, prefix) {
             <div class="hall-alcove">
               ${alcovePicture}
               <div class="hall-plaque-slot"><h2 class="hall-plaque">${escapeHtml(shelf.title)}</h2></div>
-              <div class="hall-books" data-count="${books.length}">${books.map((book, idx) => staticBookPreview(book, idx, books.length, assets, prefix)).join("")}</div>
+              <div class="hall-books" data-count="${books.length}">${books.map((book, idx) => staticBookPreview(book, idx, books.length, assets, prefix, theme)).join("")}</div>
             </div>
             ${shelf.description ? `<p class="hall-description">${escapeHtml(shelf.description)}</p>` : ""}
           </a>`;
@@ -329,13 +425,13 @@ function staticHallBody(manifest, assets, prefix) {
         .join("")}</div>`
     : `<p class="hall-empty">${escapeHtml(emptyCopy)}</p>`;
   return `<main class="library library-hall">
-    <header class="library-brand brand">${bookOpenIconSvg()}<span>Grimoire3D</span></header>
+    <header class="library-brand brand">${bookOpenIconSvg()}<span>${escapeHtml(brandTitle)}</span></header>
     <div class="library-heading hall-heading">
       <h1>${escapeHtml(manifest.title)}</h1>
       ${manifest.description ? `<p class="hall-subtitle">${escapeHtml(manifest.description)}</p>` : ""}
     </div>
     ${cards}
-    ${renderToStaticMarkup(element(LibraryFooter, { publisher: manifest.footer }))}
+    ${renderToStaticMarkup(element(LibraryFooter, { publisher: manifest.footer })) ?? ""}
   </main>`;
 }
 
@@ -362,14 +458,17 @@ export async function writeHallPages(
   });
   const prefix = "./";
   const canonical = manifest.siteUrl;
-  const desktopAlcove = findAsset(assets, prefix, "hall-alcove", ".webp");
-  const mobileAlcove = findAsset(assets, prefix, "hall-alcove-mobile", ".webp");
-  const smallMobileAlcove = findAsset(
-    assets,
-    prefix,
-    "hall-alcove-mobile-sm",
-    ".webp"
-  );
+  const isHandbook = resolveTheme(manifest.theme) === "handbook";
+  const desktopAlcove = isHandbook
+    ? ""
+    : findAsset(assets, prefix, "hall-alcove", ".webp");
+  const mobileAlcove = isHandbook
+    ? ""
+    : findAsset(assets, prefix, "hall-alcove-mobile", ".webp");
+  const smallMobileAlcove = isHandbook
+    ? ""
+    : findAsset(assets, prefix, "hall-alcove-mobile-sm", ".webp");
+  const appearance = appearanceStyleTag(manifest, prefix);
   const meta = [
     '<meta name="grimoire-hall" content="true">',
     `<meta name="grimoire-static" content="${prefix}">`,
@@ -385,6 +484,7 @@ export async function writeHallPages(
     smallMobileAlcove &&
       `<link rel="preload" as="image" data-first-art fetchpriority="high" media="(max-width: 480px)" href="${escapeHtml(smallMobileAlcove)}">`,
     `<script type="application/json" id="grimoire-hall">${JSON.stringify(manifest).replace(/</g, "\\u003c")}</script>`,
+    appearance,
   ]
     .filter(Boolean)
     .join("\n");
@@ -412,7 +512,7 @@ export async function writeHallPages(
 
   const body = staticHallBody(manifest, assets, prefix);
   let html = inlined
-    .replace('<html lang="en">', `<html lang="${manifest.locale}">`)
+    .replace('<html lang="en">', `<html ${themeHtmlAttributes(manifest)}>`)
     .replace(
       /<script type="module"[^>]*src="([^"]+)"[^>]*><\/script>/,
       (_, source) => startAfterArtwork(prefix + source.replace(/^\.\//, ""))
