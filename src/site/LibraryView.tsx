@@ -8,6 +8,7 @@ import {
   useLayoutEffect,
   useMemo,
   useRef,
+  useState,
 } from "react";
 import { BookCover } from "../../cli/book-cover.js";
 import { LibraryFooter } from "../../cli/library-footer.js";
@@ -109,6 +110,8 @@ export function LibraryView({
   const moving = useRef<Animation[]>([]);
   const visible = useRef(new Set<HTMLAnchorElement>());
   const shelfArtSlot = useRef<HTMLDivElement>(null);
+  const stickySentinel = useRef<HTMLDivElement>(null);
+  const [headingStuck, setHeadingStuck] = useState(false);
   const looking = normalize(query);
   const filtering = Boolean(looking || category);
   const restingShelf = mode === "shelves" && !filtering;
@@ -120,6 +123,22 @@ export function LibraryView({
     return () => art.remove();
   }, [restingShelf]);
   const large = books.length > 6;
+  useEffect(() => {
+    if (!large) {
+      setHeadingStuck(false);
+      return;
+    }
+    const sentinel = stickySentinel.current;
+    if (!sentinel) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry) return;
+      setHeadingStuck(
+        !entry.isIntersecting && entry.boundingClientRect.top < 0
+      );
+    });
+    observer.observe(sentinel);
+    return () => observer.disconnect();
+  }, [large]);
   const categories = useMemo(() => {
     const names = books.flatMap((book) =>
       book.category ? [book.category] : []
@@ -379,10 +398,18 @@ export function LibraryView({
         <BookOpen aria-hidden size={25} />
         {library.title}
       </header>
+      {large && (
+        <div
+          className="library-heading-sentinel"
+          ref={stickySentinel}
+          aria-hidden
+        />
+      )}
       <div
         className={
           large ? "library-heading library-heading-sticky" : "library-heading"
         }
+        data-stuck={large && headingStuck ? "true" : undefined}
       >
         <h1>{text.library}</h1>
         <div className="library-tools">
