@@ -11,7 +11,7 @@ blender -b -t 8 -P assets/book/generate.py
 blender -b -t 8 -P assets/book/generate.py -- --theme handbook
 ```
 
-The default run generates the dark-leather `grimoire` models (`open.glb`, `closed.glb`) and previews. Passing `-- --theme handbook` generates the neutral quarter-bound architectural specification assets: `assets/book/open-handbook.glb` plus transparent shadow-catcher AVIF/WebP plates in `src/site/art/` (`resting-handbook.avif`, `cover-handbook-plate.avif`, `cover-handbook-plate-mobile.avif`, and `hall-spine-handbook.webp`).
+The default run generates the dark-leather `grimoire` models (`open.glb`, `closed.glb`) and previews. Passing `-- --theme handbook` generates the neutral quarter-bound architectural specification assets: `assets/book/open-handbook.glb` plus Cycles AVIF/WebP plates and architectural gallery shelf ledges in `src/site/art/` (`resting-handbook.avif`, `cover-handbook-plate.avif`, `cover-handbook-plate-mobile.avif`, `hall-spine-handbook.webp`, `shelf-ledge-handbook.avif`, and `shelf-ledge-handbook-dark.avif`).
 
 The [open model](open.glb) loads through GLTFLoader. The [closed model](closed.glb) uses the same materials and leaves room for the title and emblem. To edit either model in Blender, import it through **File → Import → glTF 2.0**.
 

@@ -706,7 +706,7 @@ def handbook_materials():
         "Specular IOR Level"
     ].default_value = 0.12
 
-    hb_front = material("Handbook front board", (0.84, 0.85, 0.87))
+    hb_front = material("Handbook front board", (0.94, 0.95, 0.965))
     hb_front.node_tree.nodes.get("Principled BSDF").inputs["Roughness"].default_value = 0.70
     hb_front.node_tree.nodes.get("Principled BSDF").inputs[
         "Specular IOR Level"
@@ -968,58 +968,59 @@ def handbook_closed():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     hb_board, hb_front, hb_spine, _, hb_edge = handbook_materials()
 
+    # Keep top/bottom cover edges dead-level horizontally so volumes sit flush on architectural shelves.
     box("Back board", (0, 0, 0), (3.0, 4.12, 0.09), hb_board, 0.015, project_uv=False)
     cut = box(
-        "Page block", (0.04, 0, 0.34), (2.90, 4.02, 0.59), hb_edge, 0.012, project_uv=False
+        "Page block", (0.035, 0, 0.34), (2.90, 4.02, 0.59), hb_edge, 0.012, project_uv=False
     )
     cut_color = cut.data.color_attributes.new(
         name="Edge bands", type="BYTE_COLOR", domain="POINT"
     )
     for item in cut_color.data:
-        item.color = (0.93, 0.94, 0.955, 1)
+        item.color = (0.935, 0.945, 0.958, 1)
 
     vertices, faces = [], []
     for i in range(18):
         z = 0.08 + i * 0.030
         a = len(vertices)
         for y in (-2.005, 2.005):
-            vertices.extend([(1.491, y, z), (1.491, y, z + 0.010)])
+            vertices.extend([(1.486, y, z), (1.486, y, z + 0.010)])
         faces.append((a, a + 2, a + 3, a + 1))
     seams = mesh("Fore-edge leaves", vertices, faces, hb_edge)
     tint = seams.data.color_attributes.new(
         name="Edge bands", type="BYTE_COLOR", domain="POINT"
     )
     for item in tint.data:
-        item.color = (0.70, 0.72, 0.76, 1)
+        item.color = (0.71, 0.73, 0.77, 1)
 
-    box("Front board", (0.14, 0, 0.68), (2.72, 4.12, 0.09), hb_front, 0.014, project_uv=False)
-    box("Cloth hinge", (-1.34, 0, 0.68), (0.28, 4.12, 0.091), hb_spine, 0.014, project_uv=True)
-    box("Spine wrap", (-1.45, 0, 0.34), (0.16, 4.12, 0.76), hb_spine, 0.055, project_uv=True)
+    box("Front board", (0.15, 0, 0.68), (2.70, 4.12, 0.09), hb_front, 0.014, project_uv=False)
+    box("Cloth hinge", (-1.35, 0, 0.68), (0.296, 4.12, 0.092), hb_spine, 0.014, project_uv=True)
+    box("Spine wrap", (-1.46, 0, 0.34), (0.15, 4.12, 0.76), hb_spine, 0.055, project_uv=True)
 
     scene = bpy.context.scene
-    bpy.ops.mesh.primitive_plane_add(size=20, location=(0, 0, -0.048))
-    floor = bpy.context.object
-    floor.name = "Shadow floor"
-    floor.data.materials.append(hb_board)
-    floor.is_shadow_catcher = True
-    bpy.ops.object.camera_add(location=(1.95, -0.08, 10.45))
+    # Zero X/Z tilt keeps bottom edge horizontal while subtle +X telephoto yaw reveals the crisp paper stack.
+    cam_loc = Vector((2.15, 0.0, 29.8))
+    bpy.ops.object.camera_add(location=cam_loc)
     cam = bpy.context.object
-    cam.rotation_euler = (0.008, 0.184, -0.003)
-    cam.data.lens = 78
+    cam.rotation_euler = (0.0, math.atan2(cam_loc.x, cam_loc.z - 0.34), 0.0)
+    cam.data.lens = 236
+    cam.data.shift_x = 0.009
+    cam.data.shift_y = -0.014
     scene.camera = cam
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 24
+    scene.cycles.samples = 28
     scene.cycles.use_denoising = True
     scene.render.film_transparent = True
     scene.view_settings.view_transform = "Standard"
     scene.render.resolution_x, scene.render.resolution_y = 600, 760
     scene.world = bpy.data.worlds.new("Studio")
-    scene.world.color = (0.68, 0.68, 0.68)
+    scene.world.color = (0.68, 0.69, 0.72)
 
     for loc, energy, size, size_y in (
-        ((-1.2, 4.2, 8.2), 620, 6.5, None),
-        ((4.8, 0.4, 2.4), 190, 1.4, 4.5),
-        ((1.2, -1.2, 7.5), 140, 6.0, None),
+        ((-4.8, 5.2, 11.0), 760, 6.2, None),
+        ((3.6, -2.2, 10.5), 170, 7.0, None),
+        ((6.8, 0.0, 2.8), 190, 1.4, 5.0),
+        ((-5.2, 0.0, 4.5), 140, 1.8, 4.8),
     ):
         bpy.ops.object.light_add(type="AREA", location=loc)
         light = bpy.context.object
@@ -1031,9 +1032,10 @@ def handbook_closed():
             light.data.size_y = size_y
         else:
             light.data.size = size
-        light.rotation_euler = (-light.location).to_track_quat("-Z", "Y").to_euler()
+        light.rotation_euler = (
+            (Vector((0, 0, 0.34)) - light.location).to_track_quat("-Z", "Y").to_euler()
+        )
 
-    # Log exact projected Front Cover corners (including left cloth hinge wrap) on 600x760 plate.
     bpy.context.view_layer.update()
     front_corners = [
         Vector((-1.50, 2.06, 0.725)),
@@ -1047,10 +1049,8 @@ def handbook_closed():
         [(round(p.x * 100, 2), round((1.0 - p.y) * 100, 2)) for p in projected],
     )
 
-    # Save closed cover plates with smooth alpha feather at canvas edges so cast shadows never leave a visible rectangle.
     with tempfile.TemporaryDirectory() as directory:
         raw = Path(directory) / "plate-raw.png"
-        feathered = Path(directory) / "plate-feathered.png"
         scene.render.filepath = str(raw)
         scene.render.image_settings.file_format = "PNG"
         scene.render.image_settings.color_mode = "RGBA"
@@ -1061,36 +1061,166 @@ def handbook_closed():
                 "-c",
                 (
                     "import numpy as np; from PIL import Image; "
-                    f"im = Image.open({str(raw)!r}).convert('RGBA'); "
-                    "arr = np.array(im, dtype=np.float32); "
-                    "h, w = arr.shape[:2]; "
-                    "xs = np.arange(w, dtype=np.float32); ys = np.arange(h, dtype=np.float32); "
-                    "mx = np.minimum(np.clip(xs / 30.0, 0.0, 1.0), np.clip((w - 1 - xs) / 36.0, 0.0, 1.0)); "
-                    "my = np.minimum(np.clip(ys / 24.0, 0.0, 1.0), np.clip((h - 1 - ys) / 28.0, 0.0, 1.0)); "
-                    "mask = (my[:, None] ** 1.5) * (mx[None, :] ** 1.5); "
-                    "arr[:, :, 3] = np.clip(arr[:, :, 3] * mask, 0, 255); "
-                    f"Image.fromarray(arr.astype(np.uint8), 'RGBA').save({str(feathered)!r})"
+                    f"arr = np.array(Image.open({str(raw)!r}).convert('RGBA')); "
+                    "ys, xs = np.where(arr[:, :, 3] > 16); "
+                    "print('HANDBOOK_OPAQUE_BOUNDS:', [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())])"
                 ),
             ],
             check=True,
         )
         ART.mkdir(parents=True, exist_ok=True)
         subprocess.run(
-            ["convert", str(feathered), "-quality", "86", str(ART / "cover-handbook-plate.avif")],
+            ["convert", str(raw), "-quality", "88", str(ART / "cover-handbook-plate.avif")],
             check=True,
         )
         subprocess.run(
             [
                 "convert",
-                str(feathered),
+                str(raw),
                 "-resize",
                 "420x532!",
                 "-quality",
-                "82",
+                "84",
                 str(ART / "cover-handbook-plate-mobile.avif"),
             ],
             check=True,
         )
+
+
+def handbook_shelf_ledge():
+    """Render Cycles light & dark 3D architectural gallery picture-ledge renders for 3-slice CSS."""
+    width = 9.6
+    res_w, res_h = 960, 260
+    for variant, dest, color, roughness, metallic, wall_rgb, sun_energy, rim_energy in (
+        (
+            "light",
+            ART / "shelf-ledge-handbook.avif",
+            (0.925, 0.938, 0.952),
+            0.38,
+            0.04,
+            (1.42, 1.44, 1.47),
+            1.45,
+            230,
+        ),
+        (
+            "dark",
+            ART / "shelf-ledge-handbook-dark.avif",
+            (0.16, 0.20, 0.27),
+            0.34,
+            0.28,
+            (0.46, 0.49, 0.55),
+            2.1,
+            180,
+        ),
+    ):
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        ledge_mat = material(f"Handbook ledge {variant}", color, metallic=metallic)
+        bsdf = ledge_mat.node_tree.nodes.get("Principled BSDF")
+        bsdf.inputs["Roughness"].default_value = roughness
+        bsdf.inputs["Specular IOR Level"].default_value = 0.26
+
+        # Wall sits on Y=0, gallery ledge extends toward -Y with +Z pointing upward.
+        bpy.ops.mesh.primitive_plane_add(
+            size=32, location=(0, 0, 0), rotation=(math.pi / 2, 0, 0)
+        )
+        wall = bpy.context.object
+        wall.name = "Wall shadow catcher"
+        wall.is_shadow_catcher = True
+
+        # Crisp L-profile: raised back lip + deeper visible resting deck (Z=+0.04) + bevelled front fascia.
+        box("Back lip", (0, -0.06, 0.22), (width, 0.12, 0.44), ledge_mat, 0.014, project_uv=False)
+        box("Deck", (0, -0.60, -0.05), (width, 1.18, 0.18), ledge_mat, 0.018, project_uv=False)
+
+        scene = bpy.context.scene
+        bpy.ops.object.camera_add(location=(0.0, -20.0, 2.86))
+        cam = bpy.context.object
+        cam.rotation_euler = (math.radians(80.8), 0.0, 0.0)
+        cam.data.type = "ORTHO"
+        cam.data.ortho_scale = 11.4
+        scene.camera = cam
+        scene.render.engine = "CYCLES"
+        scene.cycles.samples = 40
+        scene.cycles.use_denoising = True
+        scene.render.film_transparent = True
+        scene.view_settings.view_transform = "Standard"
+        scene.render.resolution_x, scene.render.resolution_y = res_w, res_h
+        scene.world = bpy.data.worlds.new("Studio")
+        scene.world.color = wall_rgb
+
+        # Tight, soft overhead SUN casts a crisp gallery contact shadow beneath the ledge without gray soot.
+        bpy.ops.object.light_add(type="SUN", location=(0.0, -4.0, 8.0))
+        sun = bpy.context.object
+        sun.data.energy = sun_energy
+        sun.data.angle = math.radians(22)
+        sun.data.color = (1.0, 1.0, 1.0)
+        sun.rotation_euler = (math.radians(66), 0.0, 0.0)
+
+        # Gentle wide overhead/front bounce illuminates top deck & bevels uniformly across X.
+        for loc, size_x, size_y, energy in (
+            ((0.0, -4.0, 6.0), 30.0, 3.0, rim_energy),
+            ((0.0, -10.0, -1.5), 30.0, 2.0, rim_energy * 0.45),
+        ):
+            bpy.ops.object.light_add(type="AREA", location=loc)
+            light = bpy.context.object
+            light.data.energy = energy
+            light.data.color = (1.0, 1.0, 1.0)
+            light.data.shape = "RECTANGLE"
+            light.data.size = size_x
+            light.data.size_y = size_y
+            light.data.use_shadow = False
+            light.rotation_euler = (
+                (Vector((0.0, 0.0, 0.0)) - light.location).to_track_quat("-Z", "Y").to_euler()
+            )
+
+        bpy.context.view_layer.update()
+        probes = {
+            "back_top_y": world_to_camera_view(scene, cam, Vector((0.0, -0.06, 0.44))),
+            "back_crease_y": world_to_camera_view(scene, cam, Vector((0.0, -0.12, 0.04))),
+            "deck_mid_y": world_to_camera_view(scene, cam, Vector((0.0, -0.65, 0.04))),
+            "front_top_y": world_to_camera_view(scene, cam, Vector((0.0, -1.19, 0.04))),
+            "front_bot_y": world_to_camera_view(scene, cam, Vector((0.0, -1.19, -0.14))),
+            "left_cap_x": world_to_camera_view(scene, cam, Vector((-width / 2, -0.60, 0.04))),
+            "right_cap_x": world_to_camera_view(scene, cam, Vector((width / 2, -0.60, 0.04))),
+        }
+        metrics = {
+            key: round(
+                (val.x * res_w if key.endswith("_x") else (1.0 - val.y) * res_h), 1
+            )
+            for key, val in probes.items()
+        }
+
+        with tempfile.TemporaryDirectory() as directory:
+            raw = Path(directory) / f"ledge-{variant}-raw.png"
+            clean = Path(directory) / f"ledge-{variant}-clean.png"
+            scene.render.filepath = str(raw)
+            scene.render.image_settings.file_format = "PNG"
+            scene.render.image_settings.color_mode = "RGBA"
+            bpy.ops.render.render(write_still=True)
+            subprocess.run(
+                [
+                    "python3",
+                    "-c",
+                    (
+                        "import numpy as np; from PIL import Image; "
+                        f"arr = np.array(Image.open({str(raw)!r}).convert('RGBA'), dtype=np.float32); "
+                        "h, w = arr.shape[:2]; "
+                        "mid_std = float(arr[:, 240:720, :3].std(axis=1).mean()); "
+                        "edge_alpha = int(max(arr[0, :, 3].max(), arr[-1, :, 3].max(), arr[:, 0, 3].max(), arr[:, -1, 3].max())); "
+                        f"print('LEDGE_METRICS_{variant.upper()}:', {metrics!r}, 'mid_std=', round(mid_std, 2), 'edge_max_alpha=', edge_alpha); "
+                        "xs = np.arange(w, dtype=np.float32); ys = np.arange(h, dtype=np.float32); "
+                        "mx = np.minimum(np.clip(xs / 14.0, 0.0, 1.0), np.clip((w - 1 - xs) / 14.0, 0.0, 1.0)); "
+                        "my = np.minimum(np.clip(ys / 8.0, 0.0, 1.0), np.clip((h - 1 - ys) / 14.0, 0.0, 1.0)); "
+                        "arr[:, :, 3] = np.clip(arr[:, :, 3] * (my[:, None] * mx[None, :]), 0, 255); "
+                        f"Image.fromarray(arr.astype(np.uint8), 'RGBA').save({str(clean)!r})"
+                    ),
+                ],
+                check=True,
+            )
+            ART.mkdir(parents=True, exist_ok=True)
+            subprocess.run(
+                ["convert", str(clean), "-quality", "88", str(dest)],
+                check=True,
+            )
 
 
 def handbook_hall_spine():
@@ -1121,6 +1251,7 @@ def handbook_hall_spine():
 if ARGS.theme == "handbook":
     handbook_spread()
     handbook_closed()
+    handbook_shelf_ledge()
     handbook_hall_spine()
 else:
     spread()
