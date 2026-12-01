@@ -363,8 +363,12 @@ function staticShelf(site, prefix, assets, label) {
         })
         .join("")
     : `<div class="shelf-art"${reuseShelfArt ? " data-initial-shelf" : ""} aria-hidden="true"></div>${grid(books)}`;
+  const headingSentinel =
+    site.books.length > 6
+      ? '<div class="library-heading-sentinel" aria-hidden="true"></div>'
+      : "";
   return `<main class="library"><header class="library-brand brand">${escapeHtml(site.title)}</header>
-  <div class="library-heading${site.books.length > 6 ? " library-heading-sticky" : ""}"><h1>${label}</h1>${reserveSearch}</div>
+  ${headingSentinel}<div class="library-heading${site.books.length > 6 ? " library-heading-sticky" : ""}"><h1>${label}</h1>${reserveSearch}</div>
   <div class="shelf ${categorized ? "shelf-categorized" : "resting-shelf"}">${contents}</div>
   ${site.books.length > 12 ? `<details><summary>${button}</summary>${linkList(site.books.map((book) => ({ title: book.title, href: prefix + readerPath(book.id) })))}</details>` : ""}
   ${renderToStaticMarkup(element(LibraryFooter, { publisher: site.footer })) ?? ""}

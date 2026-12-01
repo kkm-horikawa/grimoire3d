@@ -138,6 +138,11 @@ a {
   top: 13px;
   z-index: 2;
 }
+.library-heading-sentinel {
+  height: 1px;
+  margin-bottom: -1px;
+  pointer-events: none;
+}
 .library-heading {
   padding: 0 0 20px;
   text-align: center;
