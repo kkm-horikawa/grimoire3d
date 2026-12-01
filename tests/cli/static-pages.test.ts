@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
+import { copyTemplateForTheme } from "../../cli/background-assets.js";
 import { readLibrary, readSettings } from "../../cli/content.js";
 import { readHeadFile } from "../../cli/head-file.js";
 import { writeStaticPages } from "../../cli/static-pages.js";
@@ -426,6 +427,129 @@ it("embeds book appendices in static deep links so subpath URLs resolve to publi
     expect(resolved.href).toBe(
       "https://example.com/docs-site/content/field-notes/assets/observation-sheet.pdf"
     );
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+it("emits handbook theme HTML attributes, preloads, footer credit hiding, and copies only handbook assets", async () => {
+  const root = await mkdtemp(join(tmpdir(), "grimoire-handbook-ssr-"));
+  try {
+    await mkdir(join(root, "docs/arch/assets"), { recursive: true });
+    await mkdir(join(root, "template/assets"), { recursive: true });
+    await mkdir(join(root, "bg"), { recursive: true });
+    await writeFile(join(root, "bg/studio.webp"), "bg-data");
+    await writeFile(
+      join(root, "grimoire.yml"),
+      [
+        "locale: en",
+        "title: Platform Docs",
+        "theme: handbook",
+        "background:",
+        "  surface: light",
+        "  readerImage: ./bg/studio.webp",
+        "footer:",
+        "  label: Engineering Team",
+        "  credit: false",
+      ].join("\n")
+    );
+    await writeFile(
+      join(root, "template/index.html"),
+      '<html lang="en"><head><meta charset="UTF-8"><title>Default</title><script type="module" src="./assets/app.js"></script></head><body><div id="root"></div></body></html>'
+    );
+    await writeFile(
+      join(root, "template/assets/cover-handbook-plate-aaa.avif"),
+      "plate"
+    );
+    await writeFile(
+      join(root, "template/assets/cover-handbook-plate-mobile-aaa.avif"),
+      "plate-mobile"
+    );
+    await writeFile(
+      join(root, "template/assets/resting-handbook-bbb.avif"),
+      "resting"
+    );
+    await writeFile(
+      join(root, "template/assets/open-handbook-ccc.glb"),
+      "glb-hb"
+    );
+    await writeFile(join(root, "template/assets/cover-red-ddd.avif"), "red");
+    await writeFile(join(root, "template/assets/alcove-eee.avif"), "alcove");
+    await writeFile(join(root, "template/assets/open-fff.glb"), "glb-gr");
+    await writeFile(join(root, "docs/arch/assets/cover.webp"), "art");
+    await writeFile(
+      join(root, "docs/arch/index.md"),
+      [
+        "---",
+        "cover:",
+        '  color: "#1e3a5f"',
+        "  code: ADR-01",
+        "  image: ./assets/cover.webp",
+        "  fit: full",
+        "  overlay: false",
+        "---",
+        "# Architecture Charter",
+      ].join("\n")
+    );
+
+    const settings = await readSettings(root);
+    const library = await readLibrary(root, settings);
+    await copyTemplateForTheme(
+      join(root, "template"),
+      join(root, "site-hb"),
+      settings.theme
+    );
+    await writeStaticPages(
+      join(root, "template"),
+      join(root, "site-hb"),
+      library
+    );
+
+    const indexHtml = await readFile(join(root, "site-hb/index.html"), "utf8");
+    const chapterHtml = await readFile(
+      join(root, "site-hb/read/arch/index.html"),
+      "utf8"
+    );
+
+    expect(indexHtml).toContain(
+      '<html lang="en" data-theme="handbook" data-surface="light" data-custom-bg="true">'
+    );
+    expect(indexHtml).toContain("Documents");
+    expect(indexHtml).toContain("Engineering Team");
+    expect(indexHtml).not.toContain("Grimoire3D");
+    expect(indexHtml).toContain('data-fit="full"');
+    expect(indexHtml).toContain('data-overlay="false"');
+    expect(indexHtml).toContain("cover-handbook-plate-aaa.avif");
+    expect(indexHtml).not.toContain("alcove-eee.avif");
+
+    expect(chapterHtml).toContain("resting-handbook-bbb.avif");
+    expect(chapterHtml).toContain(
+      '--reader-bg-image:url("../../content/_background/bg/studio.webp")'
+    );
+    expect(chapterHtml).toContain(">Documents</a>");
+
+    // Verify selective template copy in both directions.
+    await expect(
+      readFile(join(root, "site-hb/assets/open-handbook-ccc.glb"), "utf8")
+    ).resolves.toBe("glb-hb");
+    await expect(
+      readFile(join(root, "site-hb/assets/open-fff.glb"), "utf8")
+    ).rejects.toThrow();
+
+    await cp(join(root, "template"), join(root, "site-gr-raw"), {
+      recursive: true,
+    });
+    await copyTemplateForTheme(
+      join(root, "template"),
+      join(root, "site-gr"),
+      "grimoire"
+    );
+    await expect(
+      readFile(join(root, "site-gr/assets/open-fff.glb"), "utf8")
+    ).resolves.toBe("glb-gr");
+    await expect(
+      readFile(join(root, "site-gr/assets/open-handbook-ccc.glb"), "utf8")
+    ).rejects.toThrow();
   } finally {
     await rm(root, { recursive: true, force: true });
   }

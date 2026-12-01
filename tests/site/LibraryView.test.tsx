@@ -6,7 +6,7 @@ import {
   type ShelfState,
   shelfBatchSize,
 } from "../../src/site/LibraryView";
-import { type BookSummary, copy } from "../../src/site/types";
+import { type BookSummary, copy, copyFor } from "../../src/site/types";
 
 vi.hoisted(() => {
   vi.stubGlobal("matchMedia", () => ({ matches: true }));
@@ -168,4 +168,61 @@ describe("library categories and publication dates", () => {
       expect(shelf?.hasAttribute("data-mobile-rows")).toBe(false);
     }
   );
+
+  it("renders handbook quarter-bound, full-bleed overlay=false, docs tone, and hides Grimoire3D credit when credit is false", () => {
+    const [state, setState] = [
+      {
+        mode: "shelves" as const,
+        query: "",
+        category: "",
+        newestFirst: false,
+        focus: "",
+        scroll: 0,
+        shown: shelfBatchSize,
+      },
+      () => {},
+    ];
+    const { container } = render(
+      <LibraryView
+        library={{
+          title: "Engineering Docs",
+          locale: "en",
+          shelf: true,
+          theme: "handbook",
+          ui: { tone: "docs" },
+          footer: { label: "Engineering Team", credit: false },
+          books: [
+            {
+              id: "adr",
+              title: "Architecture Decisions",
+              cover: "#1e3a5f",
+              coverCode: "ADR",
+            },
+            {
+              id: "poster",
+              title: "System Topology",
+              cover: "navy",
+              coverImage: "./content/poster/art.webp",
+              coverFit: "full",
+              coverOverlay: false,
+            },
+          ],
+        }}
+        text={copyFor("en", "docs")}
+        state={state}
+        onState={setState}
+        onOpenVolume={() => {}}
+      />
+    );
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Documents" })
+    ).toBeInTheDocument();
+    expect(screen.getByText("ADR")).toBeInTheDocument();
+    expect(
+      container.querySelector('[data-fit="full"][data-overlay="false"]')
+    ).not.toBeNull();
+    expect(screen.getByText("Engineering Team")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Grimoire3D" })).toBeNull();
+  });
 });
