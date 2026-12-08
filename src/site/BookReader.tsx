@@ -10,6 +10,7 @@ import {
   X,
 } from "lucide-react";
 import {
+  type AnimationEvent,
   type CSSProperties,
   type JSX,
   lazy,
@@ -23,24 +24,25 @@ import {
   useRef,
   useState,
 } from "react";
-import { resolveSurface, resolveTheme } from "../../cli/theme.js";
+import { resolveTheme } from "../../cli/theme.js";
 import { coverFor, restingImage } from "./covers";
 import {
   bookHref,
   initialPaper,
   navigate,
+  readLocation,
   resolveHref,
   shelfHref,
 } from "./navigation";
-import { captureInk } from "./pageInk";
 import {
-  type PreparedTurn,
   pageTurnAnchor,
   planPageTurn,
   spreadStart,
-  turnFaces,
+  type TurnDirection,
+  type TurnPanel,
 } from "./pageTurn";
 import { readFrame } from "./projection";
+import "./page-turn.css";
 import { SearchControl } from "./SearchControl";
 import { playSpellInk } from "./spellInk";
 import {
@@ -50,15 +52,26 @@ import {
   type Library,
   type Locale,
   type Page,
-  pageKey,
   type Section,
 } from "./types";
 
-const BookScene = lazy(() => import("./BookScene"));
 const loadPageMarkdown = () => import("./PageMarkdown");
 const PageMarkdown = lazy(loadPageMarkdown);
 const wideQuery = "(min-width: 700px)";
 const reducedQuery = "(prefers-reduced-motion: reduce)";
+const pageTurnDuration = 460;
+
+interface ReaderTurn {
+  from: number;
+  fromAnchor: string | null;
+  to: number;
+  targetAnchor: string | null;
+  href: string;
+  wide: boolean;
+  direction: TurnDirection;
+}
+
+type ReaderPanel = TurnPanel & { face?: "departing" | "arriving" };
 
 function useMedia(query: string): boolean {
   const [enabled, setEnabled] = useState(() => matchMedia(query).matches);
@@ -106,6 +119,8 @@ function Sheet({
   bookTitle,
   text,
   locale,
+  face,
+  turning,
 }: {
   page: Page | undefined;
   number: number;
@@ -114,6 +129,8 @@ function Sheet({
   bookTitle: string;
   text: Copy;
   locale: Locale;
+  face?: ReaderPanel["face"];
+  turning: boolean;
 }): JSX.Element {
   const article = useRef<HTMLElement>(null);
   const scrollToAnchor = useCallback(() => {
@@ -164,8 +181,9 @@ function Sheet({
     <div
       className={`book-sheet book-sheet--${side}`}
       data-sheet={side}
+      data-turn-face={face}
+      inert={turning}
       data-page-id={page?.id}
-      data-page-key={page && pageKey(page)}
       data-section-id={page?.section?.id}
     >
       {page && (
@@ -260,12 +278,10 @@ export function BookReader({
   onPaperReady,
   onReturn,
 }: ReaderProps): JSX.Element {
-  const [ready, setReady] = useState(false);
-  const [sceneRequested, setSceneRequested] = useState(false);
-  const [scenePresented, setScenePresented] = useState(false);
-  const [anticipated, setAnticipated] = useState<number>();
-  const inkCache = useRef(new Map<string, HTMLCanvasElement>());
-  const [sceneFailed, setSceneFailed] = useState(false);
+  const [pageTurn, setPageTurn] = useState<ReaderTurn | null>(null);
+  const [queuedDestination, setQueuedDestination] = useState<number>();
+  const activeTurn = useRef<ReaderTurn | null>(null);
+  const queuedPages = useRef<number[]>([]);
   const [opened, setOpened] = useState(false);
   const [magic, setMagic] = useState(library.magicMode ?? false);
   const swipe = useRef<{ id: number; x: number; y: number } | undefined>(
@@ -286,19 +302,8 @@ export function BookReader({
   const wide = useMedia(wideQuery);
   const reducedMotion = useMedia(reducedQuery);
   const fittedRead = wide && !opened;
-  const openedFromShelf = useRef(Boolean(onPaperReady));
-  useEffect(() => {
-    if (!onPaperReady && openedFromShelf.current && wide && !reducedMotion) {
-      openedFromShelf.current = false;
-      setSceneRequested(true);
-    }
-  }, [onPaperReady, reducedMotion, wide]);
-  useEffect(() => {
-    if (!wide) setReady(false);
-  }, [wide]);
   const { pages } = book;
   const theme = resolveTheme(library.theme);
-  const surface = resolveSurface(theme, library.background);
   const appendices = book.appendices ?? [];
   const hasAppendices = appendices.length > 0;
   const { binding, style } = coverFor(
@@ -312,40 +317,130 @@ export function BookReader({
     [opened, pages, text.cover]
   );
   const requestedIndex = chapterPageIndex(pages, pageId, anchor);
-  const [settledIndex, setSettledIndex] = useState(requestedIndex);
-  const [preparedTurn, setPreparedTurn] = useState<PreparedTurn | null>(null);
-  const turnCapture = useRef<HTMLDivElement>(null);
-  const turnPlan = useMemo(
-    () =>
-      wide && !sceneFailed && !reducedMotion
-        ? planPageTurn(settledIndex, requestedIndex)
-        : null,
-    [sceneFailed, reducedMotion, requestedIndex, settledIndex, wide]
-  );
-  const captureTarget = turnPlan ? requestedIndex : anticipated;
-  const capturePlan = useMemo(
-    () =>
-      captureTarget === undefined || !wide || sceneFailed || reducedMotion
-        ? null
-        : planPageTurn(settledIndex, captureTarget),
-    [captureTarget, reducedMotion, sceneFailed, settledIndex, wide]
-  );
   const turn =
-    ready && turnPlan && preparedTurn?.plan === capturePlan
-      ? preparedTurn
+    pageTurn?.wide === wide &&
+    !reducedMotion &&
+    !onPaperReady &&
+    pageTurn.href === location.href
+      ? pageTurn
       : null;
-  const needsScene = wide && !reducedMotion && (sceneRequested || !!turnPlan);
-  const showScene = ready && (!!turn || scenePresented);
-  useEffect(() => {
-    if (turnPlan) setSceneRequested(true);
-  }, [turnPlan]);
-  const sceneReady = useCallback((available: boolean): void => {
-    setReady(available);
-    setSceneFailed(!available);
-  }, []);
-  const index = turnPlan ? settledIndex : requestedIndex;
+  const index = turn ? turn.from : requestedIndex;
   const start = spreadStart(index, wide);
-  const activeAnchor = index === requestedIndex ? anchor : null;
+  const activeAnchor = turn ? turn.fromAnchor : anchor;
+  const step = wide ? 2 : 1;
+  const navigationStart = spreadStart(
+    turn ? (queuedDestination ?? turn.to) : requestedIndex,
+    wide
+  );
+  const previous = navigationStart - step;
+  const following = navigationStart + step;
+
+  useLayoutEffect(() => {
+    if (!pageTurn || turn) return;
+    activeTurn.current = null;
+    queuedPages.current = [];
+    setQueuedDestination(undefined);
+    setPageTurn(null);
+  }, [pageTurn, turn]);
+
+  const beginTurn = useCallback(
+    (from: number, fromAnchor: string | null, to: number): void => {
+      const target = pages[to];
+      if (!target) return;
+      const targetAnchor = pageTurnAnchor(pages, to) ?? null;
+      const href = bookHref(book.id, target.id, targetAnchor ?? undefined);
+      if (!reducedMotion) {
+        const next: ReaderTurn = {
+          from,
+          fromAnchor,
+          to,
+          targetAnchor,
+          wide,
+          direction: to > from ? 1 : -1,
+          href: new URL(href, location.href).href,
+        };
+        activeTurn.current = next;
+        setPageTurn(next);
+      }
+      navigate(href);
+    },
+    [book.id, pages, reducedMotion, wide]
+  );
+
+  const requestTurn = useCallback(
+    (direction: TurnDirection): boolean => {
+      if (opened || onPaperReady) return false;
+      const current =
+        activeTurn.current?.href === location.href ? activeTurn.current : null;
+      if (!current) queuedPages.current = [];
+      // Preview hash changes reach React asynchronously, including between two inputs.
+      const route = readLocation();
+      const from =
+        route.book === book.id
+          ? chapterPageIndex(pages, route.page, route.anchor)
+          : requestedIndex;
+      const position = queuedPages.current.at(-1) ?? current?.to ?? from;
+      const to = spreadStart(position, wide) + step * direction;
+      if (!pages[to]) return false;
+      if (current) {
+        queuedPages.current.push(to);
+        setQueuedDestination(to);
+      } else {
+        setQueuedDestination(undefined);
+        beginTurn(from, route.book === book.id ? route.anchor : anchor, to);
+      }
+      return true;
+    },
+    [
+      anchor,
+      beginTurn,
+      book.id,
+      onPaperReady,
+      opened,
+      pages,
+      requestedIndex,
+      step,
+      wide,
+    ]
+  );
+
+  const finishTurn = useCallback(
+    (finished: ReaderTurn): void => {
+      if (activeTurn.current !== finished) return;
+      activeTurn.current = null;
+      const to = queuedPages.current.shift();
+      setQueuedDestination(queuedPages.current.at(-1));
+      if (to === undefined) setPageTurn(null);
+      else beginTurn(finished.to, finished.targetAnchor, to);
+    },
+    [beginTurn]
+  );
+
+  useEffect(() => {
+    if (!turn) return;
+    // Browsers can suppress animation events in background tabs.
+    const timer = window.setTimeout(
+      () => finishTurn(turn),
+      pageTurnDuration + 80
+    );
+    return () => window.clearTimeout(timer);
+  }, [finishTurn, turn]);
+
+  function finishOnAnimation(event: AnimationEvent<HTMLDivElement>): void {
+    if (
+      !turn ||
+      event.nativeEvent.pseudoElement ||
+      !(event.target instanceof HTMLElement)
+    )
+      return;
+    const finalFace = wide || turn.direction === -1 ? "arriving" : "departing";
+    if (
+      event.target.parentElement === event.currentTarget &&
+      event.target.dataset.turnFace === finalFace
+    ) {
+      finishTurn(turn);
+    }
+  }
 
   const lastSpell = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -359,37 +454,19 @@ export function BookReader({
       reducedMotion ||
       onPaperReady ||
       opened ||
-      turnPlan ||
+      turn ||
       lastSpell.current === start
     )
       return;
     let cleanup: (() => void) | undefined;
     let frame = 0;
-    let waiting = false;
     let disposed = false;
     const schedule = (): void => {
-      if (disposed || frame || waiting || lastSpell.current === start) return;
+      if (disposed || frame || lastSpell.current === start) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
         if (host.querySelector(":scope > .book-sheet [data-markdown-loading]"))
           return;
-        const arrival = [...host.querySelectorAll(":scope > .book-sheet")]
-          .flatMap((sheet) => sheet.getAnimations())
-          .filter(
-            (animation) =>
-              animation.pending || animation.playState === "running"
-          );
-        if (arrival.length) {
-          // A phone's entering sheet is still transformed. Measure ink in its resting coordinates.
-          waiting = true;
-          void Promise.allSettled(
-            arrival.map((animation) => animation.finished)
-          ).then(() => {
-            waiting = false;
-            schedule();
-          });
-          return;
-        }
         lastSpell.current = start;
         cleanup = playSpellInk(host);
       });
@@ -402,36 +479,7 @@ export function BookReader({
       cancelAnimationFrame(frame);
       cleanup?.();
     };
-  }, [magic, opened, onPaperReady, reducedMotion, start, turnPlan]);
-
-  const finishTurn = useCallback(
-    (finished: PreparedTurn): void => {
-      setScenePresented(true);
-      setSettledIndex(finished.plan.to);
-      setPreparedTurn(null);
-      const ahead =
-        spreadStart(finished.plan.to, true) + finished.plan.direction * 2;
-      setAnticipated(ahead >= 0 && ahead < pages.length ? ahead : undefined);
-    },
-    [pages.length]
-  );
-
-  function anticipateTurn(target: number): void {
-    if (!wide || reducedMotion || sceneFailed || turnPlan || !pages[target])
-      return;
-    setSceneRequested(true);
-    setAnticipated(target);
-    if (pages[target]?.preparedHtml === undefined) void loadPageMarkdown();
-  }
-
-  useEffect(() => {
-    const resized = (): void => {
-      inkCache.current.clear();
-      setAnticipated(undefined);
-    };
-    window.addEventListener("resize", resized);
-    return () => window.removeEventListener("resize", resized);
-  }, []);
+  }, [magic, opened, onPaperReady, reducedMotion, start, turn]);
 
   useLayoutEffect(() => {
     if (!turn) return;
@@ -475,111 +523,7 @@ export function BookReader({
     if (onPaperReady && paper.current) onPaperReady(paper.current);
   }, [onPaperReady]);
 
-  useEffect(() => {
-    if (!turnPlan) setSettledIndex(requestedIndex);
-  }, [requestedIndex, turnPlan]);
-
-  useEffect(() => {
-    if (!capturePlan) {
-      setPreparedTurn(null);
-      return;
-    }
-    const source = turnCapture.current;
-    if (!ready || opened || !source) return;
-    const plan = capturePlan;
-    let current = true;
-    async function prepare(): Promise<void> {
-      if (source?.querySelector("[data-markdown-loading]")) {
-        await loadPageMarkdown();
-        await new Promise<void>((done) => requestAnimationFrame(() => done()));
-      }
-      if (!current) return;
-      const visibleStage = stage.current;
-      const bounds = visibleStage?.getBoundingClientRect();
-      if (!bounds) throw new Error("Missing book dimensions");
-      const stageBounds: DOMRect = bounds;
-      async function capture(
-        face: (typeof turnFaces)[number]
-      ): Promise<HTMLCanvasElement | null> {
-        const panel = plan.panels[face];
-        const page = pages[panel.index];
-        if (!page) return null;
-        const sheet = source?.querySelector<HTMLElement>(
-          `[data-ink-face="${face}"] .book-sheet`
-        );
-        const article = sheet?.querySelector<HTMLElement>("article");
-        if (!sheet || !article) throw new Error("Missing turning page");
-        const visibleSheet = visibleStage?.querySelector<HTMLElement>(
-          `:scope > [data-sheet="${panel.side}"]`
-        );
-        const visibleArticle =
-          visibleSheet?.dataset.pageKey === pageKey(page)
-            ? (visibleSheet.querySelector("article") ?? undefined)
-            : undefined;
-        const scrollSource = visibleArticle ?? article;
-        const scroll = scrollSource.scrollTop;
-        const tables = [
-          ...scrollSource.querySelectorAll<HTMLElement>(".paper-table"),
-        ];
-        const cachedLayout = [
-          pageKey(page),
-          panel.side,
-          Math.round(stageBounds.width),
-          Math.round(stageBounds.height),
-          scroll,
-          ...tables.map((table) => table.scrollLeft),
-        ].join(":");
-        const reusable = !scrollSource.querySelector(
-          "video,iframe,.paper-diagram-source,[aria-busy=true]"
-        );
-        if (reusable) {
-          const cached = inkCache.current.get(cachedLayout);
-          if (cached) return cached;
-        }
-        const first = article.firstElementChild;
-        if (scroll && first instanceof HTMLElement) {
-          // Capture the currently visible excerpt without moving the reader's scroll.
-          const margin =
-            Number.parseFloat(getComputedStyle(first).marginTop) || 0;
-          article.style.height = `${scrollSource.clientHeight}px`;
-          first.style.marginTop = `${margin - scroll}px`;
-        }
-        const image = await captureInk(
-          article,
-          sheet,
-          stageBounds,
-          visibleArticle
-        );
-        if (image && reusable) {
-          const cache = inkCache.current;
-          if (cache.size >= 6) {
-            const oldest = cache.keys().next().value;
-            if (oldest !== undefined) cache.delete(oldest);
-          }
-          cache.set(cachedLayout, image);
-        }
-        if (!image) throw new Error("Unable to render turning page");
-        return image;
-      }
-      const [left, right, front, back] = await Promise.all([
-        capture("left"),
-        capture("right"),
-        capture("front"),
-        capture("back"),
-      ]);
-      if (current) setPreparedTurn({ plan, ink: { left, right, front, back } });
-    }
-    void prepare().catch(() => {
-      if (current) setSceneFailed(true);
-    });
-    return () => {
-      current = false;
-    };
-  }, [capturePlan, opened, pages, ready]);
   const paired = wide && start + 1 < pages.length;
-  const step = wide ? 2 : 1;
-  const previous = start - step;
-  const following = start + step;
   const activePage = pages[index];
   const label = activePage?.title || book.title;
 
@@ -597,12 +541,12 @@ export function BookReader({
     }
   }, [opened]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handler = (event: KeyboardEvent): void => {
       if (
         opened ||
         onPaperReady ||
-        turnPlan ||
+        (event.repeat && queuedPages.current.length > 0) ||
         document.querySelector(".diagram-viewer[open]") ||
         event.altKey ||
         event.metaKey ||
@@ -617,22 +561,12 @@ export function BookReader({
         )
       )
         return;
-      const targetIndex =
-        event.key === "ArrowLeft"
-          ? previous
-          : event.key === "ArrowRight"
-            ? following
-            : -1;
-      const target = pages[targetIndex];
-      if (!target) return;
-      event.preventDefault();
-      navigate(
-        bookHref(book.id, target.id, pageTurnAnchor(pages, targetIndex))
-      );
+      if (event.key === "ArrowLeft" && requestTurn(-1)) event.preventDefault();
+      if (event.key === "ArrowRight" && requestTurn(1)) event.preventDefault();
     };
     window.addEventListener("keydown", handler);
     return () => window.removeEventListener("keydown", handler);
-  }, [book.id, following, onPaperReady, opened, pages, previous, turnPlan]);
+  }, [onPaperReady, opened, requestTurn]);
 
   function startSwipe(event: PointerEvent<HTMLDivElement>): void {
     swipe.current = undefined;
@@ -661,12 +595,23 @@ export function BookReader({
     const x = event.clientX - start.x;
     const y = event.clientY - start.y;
     if (Math.abs(x) < 48 || Math.abs(x) <= 1.4 * Math.abs(y)) return;
-    const targetIndex = x < 0 ? following : previous;
-    const target = pages[targetIndex];
-    if (target)
-      navigate(
-        bookHref(book.id, target.id, pageTurnAnchor(pages, targetIndex))
-      );
+    requestTurn(x < 0 ? 1 : -1);
+  }
+
+  function handlePaginationClick(
+    event: MouseEvent<HTMLAnchorElement>,
+    direction: TurnDirection
+  ): void {
+    if (
+      event.button ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    )
+      return;
+    event.preventDefault();
+    requestTurn(direction);
   }
 
   function openCatalog(trigger: "contents" | "appendix"): void {
@@ -714,11 +659,44 @@ export function BookReader({
     });
   }
 
-  const rightIndex = wide ? start + 1 : start;
-  const right = pages[rightIndex];
-  const rightNumber = rightIndex + 1;
+  const restingArt = restingImage(binding, theme);
+  const plan = turn?.wide ? planPageTurn(turn.from, turn.to) : null;
+  let panels: ReaderPanel[];
+  if (turn && plan) {
+    panels = [
+      plan.panels.left,
+      plan.panels.right,
+      {
+        ...plan.panels.front,
+        face: turn.direction === 1 ? "departing" : "arriving",
+      },
+      {
+        ...plan.panels.back,
+        face: turn.direction === 1 ? "arriving" : "departing",
+      },
+    ];
+  } else if (turn) {
+    panels =
+      turn.direction === 1
+        ? [
+            { index: turn.to, side: "right" },
+            { index: turn.from, side: "right", face: "departing" },
+          ]
+        : [
+            { index: turn.from, side: "right" },
+            { index: turn.to, side: "right", face: "arriving" },
+          ];
+  } else {
+    panels = wide
+      ? [
+          { index: start, side: "left" },
+          { index: start + 1, side: "right" },
+        ]
+      : [{ index: start, side: "right" }];
+  }
+
   const searchControl = (
-    <SearchControl key="search" text={text} book={book} disabled={!!turnPlan} />
+    <SearchControl key="search" text={text} book={book} disabled={!!turn} />
   );
   const contentsControl = (
     <button
@@ -727,7 +705,7 @@ export function BookReader({
       ref={contentsButton}
       className="contents-button"
       aria-haspopup="dialog"
-      disabled={!!turnPlan}
+      disabled={!!turn}
       onClick={() => openCatalog("contents")}
     >
       <List size={22} aria-hidden />
@@ -743,7 +721,7 @@ export function BookReader({
       data-binding={binding}
       style={style}
       aria-haspopup="dialog"
-      disabled={!!turnPlan}
+      disabled={!!turn}
       onClick={() => openCatalog("appendix")}
     >
       <span className="appendix-bookmark-leather" aria-hidden="true">
@@ -792,15 +770,18 @@ export function BookReader({
       <div
         className="reader-stage"
         ref={stage}
-        data-ready={showScene}
         data-binding={binding}
-        style={style}
+        style={
+          {
+            ...style,
+            "--reader-resting-art": `url("${restingArt}")`,
+            "--page-turn-duration": `${pageTurnDuration}ms`,
+          } as CSSProperties
+        }
         data-wide={wide}
         data-frame={fittedRead ? "reading" : undefined}
         data-page-turn={!!turn}
-        onScrollCapture={() => {
-          if (!turnPlan) setAnticipated(undefined);
-        }}
+        onAnimationEnd={finishOnAnimation}
         onPointerDown={startSwipe}
         onPointerUp={endSwipe}
         onPointerCancel={() => {
@@ -820,87 +801,32 @@ export function BookReader({
               <div
                 className="book-resting"
                 style={{
-                  backgroundImage: `url("${restingImage(binding, theme)}")`,
+                  backgroundImage: `url("${restingArt}")`,
                 }}
               />
             )}
           </div>
         )}
-        {turnPlan && !turn && (
-          <span
-            className="page-pickup"
-            data-direction={turnPlan.direction}
-            aria-hidden="true"
-          />
-        )}
-        {needsScene && (
-          <div className="book-scene" aria-hidden="true">
-            <Suspense fallback={null}>
-              <BookScene
-                binding={binding}
-                theme={theme}
-                surface={surface}
-                fittedRead={fittedRead}
-                onReady={sceneReady}
-                turn={turn}
-                onTurnDone={finishTurn}
-              />
-            </Suspense>
-          </div>
-        )}
-        {wide && (
+        {panels.map((panel) => (
           <Sheet
-            key={pages[start] ? pageKey(pages[start]) : "blank"}
-            page={pages[start]}
-            side="left"
-            number={start + 1}
-            anchor={start === index ? activeAnchor : null}
+            key={`${panel.side}:${panel.index}`}
+            page={pages[panel.index]}
+            side={panel.side}
+            number={panel.index + 1}
+            anchor={
+              panel.index === index
+                ? activeAnchor
+                : panel.index === turn?.to
+                  ? turn.targetAnchor
+                  : null
+            }
             bookTitle={book.title}
             text={text}
             locale={library.locale}
+            face={panel.face}
+            turning={!!turn}
           />
-        )}
-        <Sheet
-          key={right ? pageKey(right) : "blank-right"}
-          page={right}
-          side="right"
-          number={rightNumber}
-          anchor={index === rightIndex ? activeAnchor : null}
-          bookTitle={book.title}
-          text={text}
-          locale={library.locale}
-        />
-        {capturePlan && ready && !turn && !opened && (
-          <div
-            className="turn-capture"
-            ref={turnCapture}
-            aria-hidden="true"
-            inert
-          >
-            {turnFaces.map((face) => {
-              const panel = capturePlan.panels[face];
-              return (
-                pages[panel.index] && (
-                  <div
-                    className="turn-capture-face"
-                    data-ink-face={face}
-                    key={face}
-                  >
-                    <Sheet
-                      page={pages[panel.index]}
-                      number={panel.index + 1}
-                      side={panel.side}
-                      anchor={null}
-                      bookTitle={book.title}
-                      text={text}
-                      locale={library.locale}
-                    />
-                  </div>
-                )
-              );
-            })}
-          </div>
-        )}
+        ))}
       </div>
       <nav className="reader-pagination" aria-label={text.contents}>
         {pages[previous] ? (
@@ -912,13 +838,7 @@ export function BookReader({
               pageTurnAnchor(pages, previous)
             )}
             aria-label={text.previous}
-            aria-disabled={!!turnPlan}
-            tabIndex={turnPlan ? -1 : undefined}
-            onClick={(event) => {
-              if (turnPlan) event.preventDefault();
-            }}
-            onPointerEnter={() => anticipateTurn(previous)}
-            onFocus={() => anticipateTurn(previous)}
+            onClick={(event) => handlePaginationClick(event, -1)}
           >
             <ChevronLeft aria-hidden size={24} />
           </a>
@@ -947,13 +867,7 @@ export function BookReader({
               pageTurnAnchor(pages, following)
             )}
             aria-label={text.next}
-            aria-disabled={!!turnPlan}
-            tabIndex={turnPlan ? -1 : undefined}
-            onClick={(event) => {
-              if (turnPlan) event.preventDefault();
-            }}
-            onPointerEnter={() => anticipateTurn(following)}
-            onFocus={() => anticipateTurn(following)}
+            onClick={(event) => handlePaginationClick(event, 1)}
           >
             <ChevronRight aria-hidden size={24} />
           </a>
