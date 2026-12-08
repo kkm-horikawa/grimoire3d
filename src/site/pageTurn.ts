@@ -13,11 +13,6 @@ export interface TurnPlan {
   panels: Record<TurnFace, TurnPanel>;
 }
 
-export interface PreparedTurn {
-  plan: TurnPlan;
-  ink: Record<TurnFace, HTMLCanvasElement | null>;
-}
-
 export function spreadStart(index: number, wide: boolean): number {
   return wide ? Math.floor(index / 2) * 2 : index;
 }

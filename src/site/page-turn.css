@@ -1,0 +1,157 @@
+.reader-stage[data-page-turn="true"] {
+  overflow: clip;
+}
+
+.book-sheet[data-turn-face] {
+  z-index: 1;
+  --turn-edge: -89.9deg;
+  --turn-hinge: calc(-1 * var(--read-padding-x));
+  transform-origin: var(--turn-hinge) center;
+}
+
+/* Use the same paper artwork coordinates as the book beneath the turning leaf. */
+.book-sheet[data-turn-face]::before,
+.book-sheet[data-turn-face]::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--read-padding-top)) calc(-1 * var(--read-padding-x))
+    calc(-1 * var(--read-padding-bottom));
+  border-radius: 2px;
+}
+
+.book-sheet[data-turn-face]::before {
+  z-index: -1;
+  --paper-art-width: calc(
+    (var(--read-paper-width) + var(--resting-art-frame-extra)) *
+    var(--resting-art-width-scale)
+  );
+  --paper-art-height: calc(
+    (var(--read-paper-height) + var(--resting-art-frame-extra)) *
+    var(--resting-art-height-scale)
+  );
+  background: var(--paper) var(--reader-resting-art)
+    calc(-0.5 * var(--paper-art-width)) center / var(--paper-art-width)
+    var(--paper-art-height) no-repeat;
+}
+
+.book-sheet[data-turn-face]::after {
+  background: linear-gradient(90deg, #3d241e28, transparent 68%);
+  pointer-events: none;
+  animation: turn-paper-shade var(--page-turn-duration) ease-in-out both;
+}
+
+.book-sheet--left[data-turn-face] {
+  --turn-edge: 89.9deg;
+  --turn-hinge: calc(100% + var(--read-padding-x));
+}
+
+.book-sheet--left[data-turn-face]::before {
+  background-position-x: calc(
+    (var(--read-paper-width) - var(--paper-art-width)) / 2
+  );
+}
+
+.book-sheet--left[data-turn-face]::after {
+  background: linear-gradient(270deg, #3d241e28, transparent 68%);
+}
+
+@media (min-width: 700px) {
+  .book-sheet[data-turn-face="departing"] {
+    animation: turn-paper-depart var(--page-turn-duration) ease-in both;
+  }
+
+  .book-sheet[data-turn-face="arriving"] {
+    animation: turn-paper-arrive var(--page-turn-duration) ease-out both;
+  }
+}
+
+@keyframes turn-paper-depart {
+  0% {
+    transform: perspective(2600px) rotateY(0);
+  }
+
+  50% {
+    transform: perspective(2600px) rotateY(var(--turn-edge));
+    visibility: visible;
+  }
+
+  50.01%, 100% {
+    transform: perspective(2600px) rotateY(var(--turn-edge));
+    visibility: hidden;
+  }
+}
+
+@keyframes turn-paper-arrive {
+  0%, 49.99% {
+    transform: perspective(2600px) rotateY(var(--turn-edge));
+    visibility: hidden;
+  }
+
+  50% {
+    transform: perspective(2600px) rotateY(var(--turn-edge));
+    visibility: visible;
+  }
+
+  100% {
+    transform: perspective(2600px) rotateY(0);
+  }
+}
+
+@keyframes turn-paper-shade {
+  0%, 100% {
+    opacity: 0;
+  }
+
+  50% {
+    opacity: 1;
+  }
+}
+
+@media (max-width: 699px) {
+  .book-sheet[data-turn-face] {
+    --turn-hinge: calc(18px - var(--single-sheet-left));
+  }
+
+  .book-sheet[data-turn-face]::before,
+  .book-sheet[data-turn-face]::after {
+    inset: calc(11px - var(--single-sheet-top))
+      calc(18px - var(--single-sheet-right))
+      calc(14px - var(--single-sheet-bottom))
+      calc(18px - var(--single-sheet-left));
+  }
+
+  .book-sheet[data-turn-face]::before {
+    background: var(--paper) var(--reader-mobile-paper-art, none) -18px -9px /
+      100vw calc(100% + 20px) no-repeat;
+  }
+
+  .book-sheet[data-turn-face="departing"] {
+    animation: turn-paper-single-depart var(--page-turn-duration)
+      cubic-bezier(0.35, 0.06, 0.23, 1) both;
+  }
+
+  .book-sheet[data-turn-face="arriving"] {
+    animation: turn-paper-single-arrive var(--page-turn-duration)
+      cubic-bezier(0.35, 0.06, 0.23, 1) both;
+  }
+}
+
+@keyframes turn-paper-single-depart {
+  from {
+    transform: perspective(1750px) rotateY(0);
+  }
+
+  to {
+    transform: perspective(1750px) rotateY(var(--turn-edge));
+  }
+}
+
+@keyframes turn-paper-single-arrive {
+  from {
+    transform: perspective(1750px) rotateY(var(--turn-edge));
+  }
+
+  to {
+    transform: perspective(1750px) rotateY(0);
+  }
+}
