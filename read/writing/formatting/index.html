@@ -29,14 +29,14 @@
       if (started) return;
       started = true;
       for (const event of events) window.removeEventListener(event,start,true);
-      const reader = "../../../assets/BookReader-CSww7QcI.js";
+      const reader = "../../../assets/BookReader-E8wPJrPg.js";
       if (reader) {
         const preload = document.createElement("link");
         preload.rel = "modulepreload";
         preload.href = reader;
         document.head.append(preload);
       }
-      void import("../../../assets/index-B2rcfml4.js");
+      void import("../../../assets/index-CoxQhyKz.js");
     }
     const art = [...document.querySelectorAll("link[data-first-art]")].find(link => matchMedia(link.media).matches);
     if (!art || !matchMedia("(max-width: 699px)").matches) start();
@@ -50,9 +50,10 @@
       image.src = art.href;
     }
     </script>
-    <link rel="modulepreload" crossorigin href="../../../assets/handbook-BL2bdcI9.js">
-    <link rel="stylesheet" crossorigin href="../../../assets/handbook-B6ZdZkwt.css">
-    <link rel="stylesheet" crossorigin href="../../../assets/index-DInHhzie.css">
+    <link rel="modulepreload" crossorigin href="../../../assets/createLucideIcon-CtZzbz2T.js">
+    <link rel="modulepreload" crossorigin href="../../../assets/handbook-CH3_6z_3.js">
+    <link rel="stylesheet" crossorigin href="../../../assets/handbook-D2U2jQFU.css">
+    <link rel="stylesheet" crossorigin href="../../../assets/index-D0wjM20U.css">
   </head>
   <body>
     <div id="root"><main class="reader static-reader">
