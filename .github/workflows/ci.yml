@@ -27,7 +27,16 @@ jobs:
       - run: npm run check
       - run: npm run typecheck
       - run: npm test -- --run --coverage
-      - run: npm run build
+      - if: matrix.node-version != '24'
+        run: npm run build
+      - if: matrix.node-version == '24'
+        run: npm run build -- --sourcemap
+      - if: matrix.node-version == '24'
+        run: npx playwright install --with-deps chromium
+      - if: matrix.node-version == '24'
+        env:
+          GRIMOIRE_BROWSER_COVERAGE: '1'
+        run: npm run docs:build && npm run test:reader-browser
 
       - name: Upload coverage to Codecov
         if: matrix.node-version == '26'
@@ -36,4 +45,12 @@ jobs:
           files: ./coverage/lcov.info
           flags: unittests
           name: codecov-umbrella
+          fail_ci_if_error: false
+      - name: Upload reader browser coverage to Codecov
+        if: matrix.node-version == '24'
+        uses: codecov/codecov-action@v7
+        with:
+          files: ./coverage/reader-browser/lcov.info
+          flags: reader-browser
+          name: codecov-reader-browser
           fail_ci_if_error: false
