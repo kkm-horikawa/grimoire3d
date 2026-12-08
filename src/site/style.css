@@ -499,6 +499,9 @@ a {
   font-size: clamp(14px, 1.35vw, 22px);
 }
 .reader-stage {
+  --resting-art-frame-extra: 14px;
+  --resting-art-width-scale: 1.15302;
+  --resting-art-height-scale: 1.27058;
   width: min(100vw, 177.67svh);
   aspect-ratio: 1672 / 941;
   position: relative;
@@ -1191,11 +1194,14 @@ output.book-count {
 }
 
 @media (max-width: 699px) {
+  .reader-stage {
+    --reader-mobile-paper-art: url("./art/mobile-paper.avif");
+  }
   .book-fallback {
     border: 0;
     box-shadow: none;
     inset: 2px 0 5px;
-    background: url("./art/mobile-paper.avif") center / 100% 100% no-repeat;
+    background: var(--reader-mobile-paper-art) center / 100% 100% no-repeat;
   }
 }
 @media (min-width: 700px) {
@@ -1684,8 +1690,8 @@ output.book-count {
 }
 .reader-stage[data-frame="reading"] .book-fallback {
   inset: 50% auto auto 50%;
-  width: calc(var(--read-paper-width, 86vw) + 14px);
-  height: calc(var(--read-paper-height, 75vh) + 14px);
+  width: calc(var(--read-paper-width, 86vw) + var(--resting-art-frame-extra));
+  height: calc(var(--read-paper-height, 75vh) + var(--resting-art-frame-extra));
   transform: translate(-50%, -50%);
 }
 .reader-stage[data-frame="reading"] .book-sheet {
@@ -2080,10 +2086,10 @@ output.book-count {
 }
 .book-resting {
   position: absolute;
-  top: -13.529%;
-  left: -7.651%;
-  width: 115.302%;
-  height: 127.058%;
+  top: calc((1 - var(--resting-art-height-scale)) * 50%);
+  left: calc((1 - var(--resting-art-width-scale)) * 50%);
+  width: calc(var(--resting-art-width-scale) * 100%);
+  height: calc(var(--resting-art-height-scale) * 100%);
   max-width: none;
   background-position: center;
   background-size: 100% 100%;
@@ -2192,8 +2198,8 @@ html[data-initial-art="shelf"] body {
 .spell-code-frame span:last-child { margin-right: -.34em; }
 
 @media (max-width: 480px) {
-  .book-fallback {
-    background-image: url("./art/mobile-paper-sm.avif");
+  .reader-stage {
+    --reader-mobile-paper-art: url("./art/mobile-paper-sm.avif");
   }
 }
 

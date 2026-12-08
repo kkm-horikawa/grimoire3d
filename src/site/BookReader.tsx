@@ -279,6 +279,7 @@ export function BookReader({
   onReturn,
 }: ReaderProps): JSX.Element {
   const [pageTurn, setPageTurn] = useState<ReaderTurn | null>(null);
+  const [queuedDestination, setQueuedDestination] = useState<number>();
   const activeTurn = useRef<ReaderTurn | null>(null);
   const queuedPages = useRef<number[]>([]);
   const [opened, setOpened] = useState(false);
@@ -327,7 +328,10 @@ export function BookReader({
   const start = spreadStart(index, wide);
   const activeAnchor = turn ? turn.fromAnchor : anchor;
   const step = wide ? 2 : 1;
-  const navigationStart = spreadStart(turn?.to ?? requestedIndex, wide);
+  const navigationStart = spreadStart(
+    turn ? (queuedDestination ?? turn.to) : requestedIndex,
+    wide
+  );
   const previous = navigationStart - step;
   const following = navigationStart + step;
 
@@ -335,6 +339,7 @@ export function BookReader({
     if (!pageTurn || turn) return;
     activeTurn.current = null;
     queuedPages.current = [];
+    setQueuedDestination(undefined);
     setPageTurn(null);
   }, [pageTurn, turn]);
 
@@ -365,7 +370,9 @@ export function BookReader({
   const requestTurn = useCallback(
     (direction: TurnDirection): boolean => {
       if (opened || onPaperReady) return false;
-      const current = activeTurn.current;
+      const current =
+        activeTurn.current?.href === location.href ? activeTurn.current : null;
+      if (!current) queuedPages.current = [];
       // Preview hash changes reach React asynchronously, including between two inputs.
       const route = readLocation();
       const from =
@@ -375,8 +382,13 @@ export function BookReader({
       const position = queuedPages.current.at(-1) ?? current?.to ?? from;
       const to = spreadStart(position, wide) + step * direction;
       if (!pages[to]) return false;
-      if (current) queuedPages.current.push(to);
-      else beginTurn(from, route.book === book.id ? route.anchor : anchor, to);
+      if (current) {
+        queuedPages.current.push(to);
+        setQueuedDestination(to);
+      } else {
+        setQueuedDestination(undefined);
+        beginTurn(from, route.book === book.id ? route.anchor : anchor, to);
+      }
       return true;
     },
     [
@@ -397,6 +409,7 @@ export function BookReader({
       if (activeTurn.current !== finished) return;
       activeTurn.current = null;
       const to = queuedPages.current.shift();
+      setQueuedDestination(queuedPages.current.at(-1));
       if (to === undefined) setPageTurn(null);
       else beginTurn(finished.to, finished.targetAnchor, to);
     },
@@ -416,7 +429,7 @@ export function BookReader({
   function finishOnAnimation(event: AnimationEvent<HTMLDivElement>): void {
     if (
       !turn ||
-      event.animationName === "turn-paper-shade" ||
+      event.nativeEvent.pseudoElement ||
       !(event.target instanceof HTMLElement)
     )
       return;
@@ -528,7 +541,7 @@ export function BookReader({
     }
   }, [opened]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const handler = (event: KeyboardEvent): void => {
       if (
         opened ||

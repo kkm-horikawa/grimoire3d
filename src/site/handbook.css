@@ -975,6 +975,9 @@ html[data-theme="handbook"] .reading-position span:last-child {
 
 /* Mobile crisp single-page card with left cloth spine strip */
 @media (max-width: 699px) {
+  html[data-theme="handbook"] .reader-stage {
+    --reader-mobile-paper-art: none;
+  }
   html[data-theme="handbook"] .book-fallback {
     background: #ffffff;
     border: 1px solid #cbd5e1;

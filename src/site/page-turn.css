@@ -1,3 +1,7 @@
+.reader-stage[data-page-turn="true"] {
+  overflow: clip;
+}
+
 .book-sheet[data-turn-face] {
   z-index: 1;
   --turn-edge: -89.9deg;
@@ -6,27 +10,32 @@
 }
 
 /* Use the same paper artwork coordinates as the book beneath the turning leaf. */
-.book-sheet[data-turn-face]::before {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--read-padding-top)) calc(-1 * var(--read-padding-x))
-    calc(-1 * var(--read-padding-bottom));
-  z-index: -1;
-  --paper-art-width: calc((var(--read-paper-width) + 14px) * 1.15302);
-  --paper-art-height: calc((var(--read-paper-height) + 14px) * 1.27058);
-  background: var(--paper) var(--reader-resting-art)
-    calc(-0.5 * var(--paper-art-width)) center / var(--paper-art-width)
-    var(--paper-art-height) no-repeat;
-  border-radius: 2px;
-}
-
+.book-sheet[data-turn-face]::before,
 .book-sheet[data-turn-face]::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--read-padding-top)) calc(-1 * var(--read-padding-x))
     calc(-1 * var(--read-padding-bottom));
-  background: linear-gradient(90deg, #3d241e28, transparent 68%);
   border-radius: 2px;
+}
+
+.book-sheet[data-turn-face]::before {
+  z-index: -1;
+  --paper-art-width: calc(
+    (var(--read-paper-width) + var(--resting-art-frame-extra)) *
+    var(--resting-art-width-scale)
+  );
+  --paper-art-height: calc(
+    (var(--read-paper-height) + var(--resting-art-frame-extra)) *
+    var(--resting-art-height-scale)
+  );
+  background: var(--paper) var(--reader-resting-art)
+    calc(-0.5 * var(--paper-art-width)) center / var(--paper-art-width)
+    var(--paper-art-height) no-repeat;
+}
+
+.book-sheet[data-turn-face]::after {
+  background: linear-gradient(90deg, #3d241e28, transparent 68%);
   pointer-events: none;
   animation: turn-paper-shade var(--page-turn-duration) ease-in-out both;
 }
@@ -112,27 +121,37 @@
   }
 
   .book-sheet[data-turn-face]::before {
-    background: var(--paper);
+    background: var(--paper) var(--reader-mobile-paper-art, none) -18px -9px /
+      100vw calc(100% + 20px) no-repeat;
   }
 
-  .book-sheet[data-turn-face="departing"],
-  .book-sheet[data-turn-face="arriving"] {
-    animation: turn-paper-single var(--page-turn-duration)
+  .book-sheet[data-turn-face="departing"] {
+    animation: turn-paper-single-depart var(--page-turn-duration)
       cubic-bezier(0.35, 0.06, 0.23, 1) both;
   }
 
   .book-sheet[data-turn-face="arriving"] {
-    animation-direction: reverse;
-    animation-timing-function: cubic-bezier(0.77, 0, 0.65, 0.94);
+    animation: turn-paper-single-arrive var(--page-turn-duration)
+      cubic-bezier(0.35, 0.06, 0.23, 1) both;
   }
 }
 
-@keyframes turn-paper-single {
+@keyframes turn-paper-single-depart {
   from {
-    transform: perspective(980px) rotateY(0);
+    transform: perspective(1750px) rotateY(0);
   }
 
   to {
-    transform: perspective(980px) rotateY(var(--turn-edge));
+    transform: perspective(1750px) rotateY(var(--turn-edge));
+  }
+}
+
+@keyframes turn-paper-single-arrive {
+  from {
+    transform: perspective(1750px) rotateY(var(--turn-edge));
+  }
+
+  to {
+    transform: perspective(1750px) rotateY(0);
   }
 }

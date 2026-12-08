@@ -26,6 +26,12 @@ async function watchPaper(page: Page) {
   });
 }
 
+async function turnedSheets(page: Page): Promise<string[]> {
+  return reader(page).evaluate(
+    (book) => (book as HTMLElement & { motion: string[] }).motion
+  );
+}
+
 async function swipe(page: Page, from: [number, number], to: [number, number]) {
   const session = await page.context().newCDPSession(page);
   const [x0, y0] = from;
@@ -62,10 +68,7 @@ test("reads forward twice during the first turn, then revisits the right section
   await page.keyboard.press("ArrowRight");
   await page.keyboard.press("ArrowRight");
   await expect(position(page)).toContainText("5–6 / 25", { timeout: 4000 });
-  const turnedSheets = await reader(page).evaluate(
-    (book) => (book as HTMLElement & { motion?: string[] }).motion
-  );
-  expect(turnedSheets).toEqual([
+  expect(await turnedSheets(page)).toEqual([
     "Chapters and sections",
     sectionTitle,
     "Categories and publication dates",
@@ -126,10 +129,24 @@ test.describe("single-sheet reader", () => {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowRight");
     await expect(position(page)).toContainText("3 / 25");
-    const turnedSheets = await reader(page).evaluate(
-      (book) => (book as HTMLElement & { motion?: string[] }).motion
-    );
-    expect(turnedSheets).toEqual(["Writing Books", "Chapters and sections"]);
+    expect(await turnedSheets(page)).toEqual([
+      "Writing Books",
+      "Chapters and sections",
+    ]);
+  });
+
+  test("turns the same sheet back when the reader changes direction mid-turn", async ({
+    page,
+  }) => {
+    await page.goto(readerPath);
+    await expect(position(page)).toContainText("1 / 25");
+    await watchPaper(page);
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowLeft");
+    await expect
+      .poll(() => turnedSheets(page))
+      .toEqual(["Writing Books", "Writing Books"]);
+    await expect(position(page)).toContainText("1 / 25");
   });
 });
 
@@ -157,6 +174,31 @@ test("jumps to the last section via contents and can turn back from the final sh
   await expect(position(page)).toContainText("25 / 25");
   await reader(page).getByRole("link", { name: previousPage }).click();
   await expect(position(page)).toContainText("23–24 / 25");
+  const next = await reader(page)
+    .getByRole("link", { name: nextPage })
+    .boundingBox();
+  const previous = await reader(page)
+    .getByRole("link", { name: previousPage })
+    .boundingBox();
+  if (!next || !previous) throw new Error("Page controls are not visible");
+  const initialHistoryLength = await page.evaluate(() => history.length);
+  for (const control of [next, previous, next]) {
+    await page.mouse.click(
+      control.x + control.width / 2,
+      control.y + control.height / 2
+    );
+  }
+  await expect
+    .poll(() => page.evaluate(() => history.length))
+    .toBe(initialHistoryLength + 3);
+  await expect(reader(page).locator(".reader-stage")).toHaveAttribute(
+    "data-page-turn",
+    "false"
+  );
+  await expect(position(page)).toContainText("25 / 25");
+  await expect(
+    reader(page).getByRole("button", { name: nextPage })
+  ).toBeDisabled();
 });
 
 test("reads the first pages in the author preview and in reduced motion", async ({
