@@ -961,7 +961,7 @@ html[data-theme="handbook"] .reading-position span:last-child {
   color: var(--hb-muted);
 }
 
-/* Clean desktop fallback spread frame when WebGL is disabled/loading */
+/* Clean desktop spread for bindings without prerendered paper art. */
 @media (min-width: 700px) {
   html[data-theme="handbook"] .book-fallback:not(:has(.book-resting)) {
     background: #ffffff;
@@ -985,7 +985,10 @@ html[data-theme="handbook"] .reading-position span:last-child {
       0 14px 32px rgba(15, 23, 42, 0.14);
   }
   html[data-theme="handbook"] .book-sheet--right {
-    inset: 20px 7% 28px 11%;
+    --single-sheet-top: 20px;
+    --single-sheet-right: 7vw;
+    --single-sheet-bottom: 28px;
+    --single-sheet-left: 11vw;
   }
   html[data-theme="handbook"] .page-text pre {
     font-size: 0.82em;
