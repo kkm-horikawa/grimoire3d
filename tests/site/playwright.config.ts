@@ -9,7 +9,8 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "npx vite preview --outDir dist-site --port 43117 --strictPort",
+      command:
+        "npx vite preview --host 127.0.0.1 --outDir dist-site --port 43117 --strictPort",
       url: "http://127.0.0.1:43117",
       cwd: "../..",
     },
