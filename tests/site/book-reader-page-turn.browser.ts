@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import "./reader-browser-coverage";
 
 const readerPath = "/read/writing/";
 const nextPage = "Next page";
@@ -118,11 +119,20 @@ test.describe("single-sheet reader", () => {
     await swipe(page, [85, 650], [310, 650]);
     await expect(position(page)).toContainText("1 / 25");
 
-    const text = reader(page).getByRole("article", { name: "Writing Books" });
-    await swipe(page, [195, 700], [195, 350]);
+    await reader(page).getByRole("link", { name: nextPage }).tap();
+    await expect(position(page)).toContainText("2 / 25");
+    const text = reader(page).getByRole("article", {
+      name: "Chapters and sections",
+    });
+    const paragraph = await text.locator("p").first().boundingBox();
+    if (!paragraph) throw new Error("The chapter text is not visible");
+    const y = paragraph.y + paragraph.height / 2;
+    await swipe(page, [195, y], [195, y - 120]);
     await expect
       .poll(() => text.evaluate((article) => article.scrollTop))
       .toBeGreaterThan(0);
+    await expect(position(page)).toContainText("2 / 25");
+    await reader(page).getByRole("link", { name: previousPage }).tap();
     await expect(position(page)).toContainText("1 / 25");
 
     await watchPaper(page);
